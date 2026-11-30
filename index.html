@@ -1,0 +1,1881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1116">
+<title>Conveyor Digital Twin</title>
+<style>
+:root{
+  --bg:#0f141a; --panel:#151c23; --panel2:#1a222b; --line:#263039; --line2:#33414f;
+  --ink:#e6edf3; --ink2:#8fa3b8; --ink3:#5d6b78; --accent:#f0a63a; --good:#0aac23; --warn:#fbb315; --crit:#dc3c3d;
+  --mono: ui-monospace, "SF Mono", Consolas, monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+button,select,input{font:inherit;color:inherit}
+header.bar{position:sticky;top:0;z-index:10;background:#0b1015;border-bottom:1px solid var(--line);padding:8px 10px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.brand{font-weight:650;font-size:14px;display:flex;align-items:center;gap:8px;margin-right:6px}
+.badge{font-size:11px;padding:2px 8px;border-radius:10px;background:#26303a;color:var(--ink2);font-weight:600;letter-spacing:.04em}
+.badge.running{background:#0b3d18;color:#5fe07a}.badge.paused{background:#4a3a0a;color:var(--warn)}.badge.stopped{background:#3a1d1d;color:#ff8d8d}
+.group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+button{background:#1f2a35;border:1px solid var(--line2);border-radius:6px;padding:6px 10px;cursor:pointer;touch-action:manipulation}
+button:hover:not(:disabled){background:#28384a}
+button:disabled{opacity:.4;cursor:default}
+button.estop{background:#a8282a;border-color:var(--crit);color:#fff;font-weight:700}
+button.estop.active{background:#5c6b7a;border-color:#8fa3b8}
+select,input[type=number]{background:var(--panel2);border:1px solid var(--line2);border-radius:6px;padding:5px 6px}
+input[type=number]{width:100%;min-width:0;text-align:right;font-variant-numeric:tabular-nums}
+input:disabled,select:disabled{color:var(--ink3)}
+label.inl{display:flex;gap:5px;align-items:center;color:var(--ink2)}
+.layout{display:grid;grid-template-columns:1fr;gap:10px;padding:10px;max-width:1900px;margin:0 auto}
+@media (min-width:1180px){.layout{grid-template-columns:350px 1fr}#tabBtnParams{display:none}}
+aside#sidebar{display:none}
+@media (min-width:1180px){aside#sidebar{display:block;position:sticky;top:64px;align-self:start;max-height:calc(100vh - 74px);overflow:auto}}
+main{min-width:0}
+.info{color:var(--ink2);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px;margin-bottom:8px;font-size:12px}
+.info b{color:var(--accent)}
+.scene-wrap{background:#151b22;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+canvas#scene{display:block;width:100%}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0}
+@media (min-width:700px){.tiles{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 8px;min-width:0}
+.tile .tt{color:var(--ink2);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .tv{font-size:18px;font-weight:650}
+.tile.alarm{border-color:var(--warn)}
+.tile.alarm .tv::after{content:" ⚠";color:var(--warn);font-size:13px}
+nav.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin-top:4px;scrollbar-width:none}
+nav.tabs button{border:1px solid var(--line);border-bottom:none;border-radius:6px 6px 0 0;background:#141a20;white-space:nowrap}
+nav.tabs button.active{background:#202a34;color:var(--accent)}
+section.tab{display:none;padding:10px 0}
+section.tab.active{display:block}
+.charts{display:grid;grid-template-columns:1fr;gap:8px}
+@media (min-width:560px){.charts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1400px){.charts{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.chart{background:#191919;border:1px solid var(--line);border-radius:8px;position:relative}
+.chart canvas{display:block;width:100%;height:170px;touch-action:pan-y}
+details.pg{background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
+details.pg>summary{cursor:pointer;padding:7px 10px;color:var(--accent);font-weight:650;list-style:none}
+details.pg>summary::-webkit-details-marker{display:none}
+details.pg>summary::before{content:"▸ ";color:var(--ink2)}
+details.pg[open]>summary::before{content:"▾ "}
+.prow{display:grid;grid-template-columns:1fr 112px 64px;gap:6px;align-items:center;padding:3px 10px}
+.prow .pl{color:var(--ink);font-size:12px}
+.prow .pu{color:var(--ink2);font-size:11px}
+.prow .live{color:var(--good);font-size:9px;font-weight:700;margin-left:4px}
+.prow input[type=range]{grid-column:1 / -1;width:100%;accent-color:var(--accent);margin:0 0 4px}
+.pchk{padding:4px 10px;color:var(--ink2);display:flex;gap:6px;align-items:center}
+.pbtns{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px}
+.msg{color:var(--warn);padding:0 10px 6px;font-size:12px;min-height:1em}
+h3{color:var(--accent);font-size:14px;margin:14px 0 6px}
+.tscroll{overflow-x:auto}
+table.calc,table.grid{border-collapse:collapse;width:100%;font-size:12px}
+table.calc th,table.calc td,table.grid th,table.grid td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
+table th{color:var(--ink2);font-weight:500;background:#141a21;position:sticky;top:0}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;font-family:var(--mono);color:#7fd1ff;white-space:nowrap}
+td.eq{font-family:var(--mono);color:#b9c7d6;font-size:11.5px}
+td.eq .sub{color:#7f8c99}
+p.note{color:var(--ink2);font-style:italic;font-size:12px}
+pre.log{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;font-family:var(--mono);font-size:12px;white-space:pre-wrap;min-height:80px;margin:0}
+.check{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;padding:7px 10px;border-bottom:1px solid var(--line)}
+.pass{color:var(--good);font-weight:700}.fail{color:var(--crit);font-weight:700}
+.model p,.model li{color:#c9d3dc;font-size:12.5px}
+.model code{font-family:var(--mono);color:#b9c7d6}
+@media (max-width:699px){
+  header.bar{position:static;padding:6px 8px;gap:5px 8px}
+  .brand{font-size:13px}
+  button{padding:5px 8px;font-size:12px}
+  select{font-size:12px;padding:4px 5px}
+  label.inl{font-size:12px}
+  .layout{padding:6px;gap:6px}
+  .info{font-size:11.5px;padding:6px 8px}
+  .tiles{gap:5px}
+  .tile{padding:4px 6px}
+  .tile .tt{font-size:10px;white-space:normal;line-height:1.2;min-height:2.4em}
+  .tile .tv{font-size:16px}
+  .tile.mode .tv{font-size:13px}
+  nav.tabs button{font-size:12px;padding:6px 8px}
+}
+footer{color:var(--ink2);font-family:var(--mono);font-size:11px;padding:6px 10px 14px;max-width:1900px;margin:0 auto;white-space:nowrap;overflow-x:auto}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="brand">Conveyor Digital Twin <span id="stateBadge" class="badge">IDLE</span></div>
+  <div class="group">
+    <button id="bStart" title="Start (F5)">▶ Start</button>
+    <button id="bPause" title="Pause (F6)">⏸ Pause</button>
+    <button id="bResume" title="Resume (F6)">⏯ Resume</button>
+    <button id="bStop" title="End the run, keep the data">⏹ Stop</button>
+    <button id="bReset" title="Machine at rest, t = 0">⟲ Reset</button>
+    <button id="bEstop" class="estop" title="Disconnect the motor and brake (F8). Click again to re-arm.">EMERGENCY STOP</button>
+  </div>
+  <div class="group">
+    <select id="selScenario" aria-label="Scenario"></select>
+    <button id="bRunSc">Load &amp; run</button>
+    <label class="inl">Speed <select id="selSpeed"></select></label>
+    <label class="inl">Window <select id="selWindow"></select></label>
+  </div>
+</header>
+<div class="layout">
+  <aside id="sidebar"></aside>
+  <main>
+    <div id="scenarioInfo" class="info"></div>
+    <div class="scene-wrap"><canvas id="scene" aria-label="Animated conveyor"></canvas></div>
+    <div id="tiles" class="tiles"></div>
+    <nav class="tabs" id="tabs">
+      <button data-tab="graphs" class="active">Live graphs</button>
+      <button data-tab="params" id="tabBtnParams">Parameters</button>
+      <button data-tab="analysis">Engineering analysis</button>
+      <button data-tab="compare">Theory vs simulation</button>
+      <button data-tab="energy">Energy balance</button>
+      <button data-tab="events">Event log</button>
+      <button data-tab="checks">Self-checks</button>
+      <button data-tab="model">Model</button>
+    </nav>
+    <section class="tab active" data-tab="graphs"><div id="charts" class="charts"></div></section>
+    <section class="tab" data-tab="params"><div id="paramsHost"></div></section>
+    <section class="tab" data-tab="analysis">
+      <div class="toolbar"><label class="inl">Operating period <input id="inpHours" type="number" value="8" min="0.1" step="1" style="width:80px"> h</label>
+      <span style="color:var(--ink2);font-size:12px">Computed at the current operating conditions (rated voltage if the supply is 0 V).</span></div>
+      <div id="analysisOut"></div>
+    </section>
+    <section class="tab" data-tab="compare">
+      <div class="toolbar"><button id="bCompare">Run reference simulation and compare</button><span id="compareMsg" style="color:var(--ink2);font-size:12px"></span></div>
+      <div class="tscroll"><table class="grid" id="compareTbl"><thead><tr><th>Quantity</th><th>Unit</th><th class="num">Theory</th><th class="num">Simulation</th><th class="num">Error %</th><th>Note</th></tr></thead><tbody></tbody></table></div>
+    </section>
+    <section class="tab" data-tab="energy">
+      <div class="tscroll"><table class="grid" id="energyTbl"><thead><tr><th>Term</th><th class="num">Energy [J]</th><th class="num">Share of supply [%]</th></tr></thead><tbody></tbody></table></div>
+    </section>
+    <section class="tab" data-tab="events"><pre class="log" id="eventLog"></pre></section>
+    <section class="tab" data-tab="checks">
+      <div class="toolbar"><button id="bChecks">Run self-checks</button><span id="checksMsg" style="color:var(--ink2);font-size:12px">Steady state, start-up vs exact solution, RK4 order, power &amp; energy balance, stop times.</span></div>
+      <div id="checksOut"></div>
+    </section>
+    <section class="tab model" data-tab="model">
+<h3>Model summary</h3>
+<p>This page runs the same model and solver as the Python application (<code>simulation_engine.py</code>), ported line by line to JavaScript. For the default machine and all six scenarios it reproduces the Python results exactly (identical trajectories, event times and energy residuals).</p>
+<p><b>Motor</b>: V<sub>t</sub> = R·i + L·di/dt + K<sub>e</sub>·ω<sub>m</sub>, T<sub>e</sub> = K<sub>t</sub>·i</p>
+<p><b>Motor side</b>: J<sub>ms</sub>·dω<sub>m</sub>/dt = T<sub>e</sub> − B<sub>m</sub>·ω<sub>m</sub> − T<sub>brake</sub> − T<sub>in</sub></p>
+<p><b>Gearbox</b>: ω<sub>p</sub> = ω<sub>m</sub>/N; T<sub>in</sub> = T<sub>out</sub>/(η·N) when the motor drives, T<sub>in</sub> = η·T<sub>out</sub>/N when the load drives (losses always ≥ 0).</p>
+<p><b>Load side</b>: J<sub>L</sub>·dω<sub>p</sub>/dt = T<sub>out</sub> − T<sub>res</sub>, J<sub>L</sub> = J<sub>dp</sub> + J<sub>tp</sub> + n·J<sub>r</sub>(R<sub>p</sub>/r<sub>r</sub>)² + (m<sub>belt</sub> + m)·R<sub>p</sub>²</p>
+<p><b>Resistances</b>: T<sub>res</sub> = R<sub>p</sub>·(m·g·sin β + s·[μ·g·cos β·(m + f<sub>c</sub>·m<sub>belt</sub>) + F<sub>s</sub>] + c<sub>v</sub>·v + q<sub>in</sub>·v) + B<sub>p</sub>·ω<sub>p</sub>, &nbsp; v = ω<sub>p</sub>·R<sub>p</sub></p>
+<p><b>Equivalent form</b> (motoring): J<sub>eq</sub>·dω<sub>m</sub>/dt = T<sub>m</sub> − T<sub>load</sub> − B<sub>m</sub>·ω<sub>m</sub>, J<sub>eq</sub> = J<sub>m</sub> + J<sub>g</sub> + J<sub>L</sub>/(η·N²), T<sub>load</sub> = T<sub>res</sub>/(η·N)</p>
+<p><b>Material</b>: dm/dt = (m<sub>set</sub> − m)/τ<sub>f</sub>; uniform line density λ = m/L; in-flow q<sub>in</sub> = max(λ·|v| + dm/dt, 0) fed at zero speed.</p>
+<p><b>E-stop circuits</b>: coast = contactor open + freewheel diode; dynamic = armature on R<sub>b</sub>; mechanical = constant brake torque on the motor shaft.</p>
+<p><b>Solver</b>: fixed-step RK4, h chosen from the fastest eigenvalue (|h·λ| ≤ 0.5, ≤ 0.5 ms). Stick/slip, break-away, gearbox power-flow reversal and diode blocking are located inside the step (Illinois method) and the state is projected exactly on the switching surface. An energy ledger integrates every power term with the same scheme; its residual measures the numerical error.</p>
+<h3>Main assumptions</h3>
+<ul>
+<li>Rigid, inextensible belt without slip on the drive pulley; no shaft compliance or backlash.</li>
+<li>Linear DC machine (constant R, L, K<sub>t</sub>, K<sub>e</sub>); no saturation, brush drop or heating.</li>
+<li>Constant gearbox efficiency; Coulomb friction with equal static and kinetic coefficient; linear viscous terms.</li>
+<li>Material uniformly distributed, loaded at zero speed at the tail and discharged at the head.</li>
+<li>Ideal voltage source (no converter current limit).</li>
+</ul>
+<p>Full derivation, validation results and limitations: <code>docs/TECHNICAL_DOCUMENTATION.md</code> in the Python project.</p>
+</section>
+  </main>
+</div>
+<footer id="status">ready</footer>
+<input type="file" id="fileParams" accept=".json,application/json" hidden>
+<script>
+"use strict";
+/* =====================================================================
+ * MODEL — JavaScript port of parameters.py, scenarios.py,
+ * simulation_engine.py and analysis.py (same equations, same solver).
+ * SI units everywhere (incline in degrees as entered).
+ * ===================================================================== */
+const G = 9.80665;
+const BRAKING_MODES = ["coast", "dynamic", "mechanical", "dynamic+mechanical"];
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+function defaultParams() {
+  return {
+    motor: { R: 0.5, L: 1.5e-3, Kt: 0.12, Ke: 0.12, J: 3.0e-4, B: 1.0e-4, V_rated: 48.0, I_rated: 12.0 },
+    gearbox: { ratio: 25.0, efficiency: 0.90, J_input: 5.0e-5 },
+    conveyor: {
+      pulley_radius: 0.075, J_drive_pulley: 0.015, J_driven_pulley: 0.012, B_pulley: 0.02,
+      length: 5.0, belt_mass: 15.0, n_rollers: 6, roller_radius: 0.025, J_roller: 1.0e-3,
+      incline_deg: 0.0, friction_coeff: 0.25, belt_resistance: 20.0, secondary_resistance: 10.0,
+      carrying_fraction: 0.5,
+    },
+    load: { load_mass: 50.0, feed_time_constant: 0.25, include_feed_thrust: true, object_mass: 10.0 },
+    drive: { supply_voltage: 48.0, ramp_rate: 16.0, braking_mode: "dynamic", R_brake: 1.0, brake_torque: 2.0, diode_drop: 0.7 },
+    sim: { dt: 0.0, dt_max: 5.0e-4, log_interval: 0.01, history_capacity: 36000 },
+  };
+}
+
+function validateParams(p) {
+  const m = p.motor, g = p.gearbox, c = p.conveyor, l = p.load, d = p.drive, s = p.sim;
+  const checks = [
+    [m.R > 0, "motor R must be > 0"], [m.L > 0, "motor L must be > 0"],
+    [m.Kt > 0 && m.Ke > 0, "motor constants must be > 0"], [m.J > 0, "motor J must be > 0"],
+    [m.B >= 0, "motor B must be ≥ 0"], [g.ratio > 0, "gear ratio must be > 0"],
+    [g.efficiency > 0 && g.efficiency <= 1, "gear efficiency must be in (0, 1]"],
+    [g.J_input >= 0, "gear inertia must be ≥ 0"], [c.pulley_radius > 0, "pulley radius must be > 0"],
+    [c.length > 0, "length must be > 0"], [c.belt_mass >= 0, "belt mass must be ≥ 0"],
+    [c.friction_coeff >= 0, "μ must be ≥ 0"], [c.belt_resistance >= 0, "belt resistance must be ≥ 0"],
+    [c.secondary_resistance >= 0, "secondary resistance must be ≥ 0"],
+    [c.incline_deg >= -30 && c.incline_deg <= 30, "incline must be within ±30°"],
+    [c.carrying_fraction >= 0 && c.carrying_fraction <= 1, "f_c must be in [0, 1]"],
+    [c.n_rollers >= 0 && c.roller_radius > 0, "invalid idlers"],
+    [l.load_mass >= 0, "load mass must be ≥ 0"], [l.feed_time_constant >= 0.02, "τ_f must be ≥ 0.02 s"],
+    [l.object_mass > 0, "object mass must be > 0"], [d.ramp_rate >= 0, "ramp must be ≥ 0"],
+    [BRAKING_MODES.includes(d.braking_mode), "unknown braking mode"], [d.R_brake > 0, "R_b must be > 0"],
+    [d.brake_torque >= 0 && d.diode_drop >= 0, "brake torque / diode drop must be ≥ 0"],
+    [s.dt >= 0 && s.dt_max > 0, "invalid time step"], [s.log_interval > 0, "invalid log interval"],
+  ];
+  return checks.filter((c) => !c[0]).map((c) => c[1]);
+}
+
+/* ------------------------------------------------------------ scenarios */
+class Profile {
+  constructor(points) {
+    const pts = points.map((p, k) => [p[0], p[1], k]).sort((a, b) => a[0] - b[0] || a[2] - b[2]);
+    this.ts = pts.map((p) => +p[0]);
+    this.vs = pts.map((p) => +p[1]);
+  }
+  static constant(v) { return new Profile([[0, v]]); }
+  at(t) {
+    const ts = this.ts, vs = this.vs;
+    let lo = 0, hi = ts.length;           // bisect_right
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (t < ts[mid]) hi = mid; else lo = mid + 1; }
+    const k = lo;
+    if (k === 0) return vs[0];
+    if (k === ts.length) return vs[vs.length - 1];
+    const t0 = ts[k - 1], t1 = ts[k];
+    return vs[k - 1] + (vs[k] - vs[k - 1]) * (t - t0) / (t1 - t0);
+  }
+}
+
+class Scenario {
+  constructor(o) { Object.assign(this, { profiles: {}, settings: {} }, o); }
+  breakpoints() {
+    const s = new Set([this.duration]);
+    for (const p of Object.values(this.profiles)) p.ts.forEach((t) => s.add(t));
+    return [...s].filter((b) => b > 0).sort((a, b) => a - b);
+  }
+  applySettings(params) {
+    const p = clone(params);
+    for (const [path, v] of Object.entries(this.settings)) { const [g, n] = path.split("."); p[g][n] = v; }
+    return p;
+  }
+}
+
+const SCENARIOS = {
+  normal: (p) => new Scenario({
+    key: "normal", name: "1 · Normal operation (unloaded start)", duration: 12,
+    description: "Empty conveyor. The supply voltage is ramped from 0 to the rated voltage between t = 1 s and t = 5 s (soft start).",
+    observe: "Break-away when Kt·i exceeds the static friction torque, smooth acceleration, then the no-load steady state.",
+    profiles: { supply_voltage: new Profile([[0, 0], [1, 0], [5, p.motor.V_rated]]), load_mass: Profile.constant(0) },
+    settings: { "drive.ramp_rate": 0 },
+  }),
+  load: (p) => {
+    const cap = maxLoadMass(p);
+    const mEnd = Math.round((cap > 0 && isFinite(cap) ? 1.2 * cap : 100) * 10) / 10;
+    return new Scenario({
+      key: "load", name: "2 · Increasing transported load", duration: 30,
+      description: `Rated voltage, then the mass on the belt grows linearly from 0 to ${mEnd.toFixed(0)} kg (120 % of the rated capacity ${cap.toFixed(0)} kg) between t = 6 s and t = 26 s.`,
+      observe: "Current and torque rise almost linearly with the mass, the speed droops by R·ΔI/Ke; the current crosses the rated value near the end (overload).",
+      profiles: { supply_voltage: new Profile([[0, 0], [4, p.motor.V_rated]]), load_mass: new Profile([[0, 0], [6, 0], [26, mEnd]]) },
+      settings: { "drive.ramp_rate": 0 },
+    });
+  },
+  friction: (p) => {
+    const c = p.conveyor, mu0 = c.friction_coeff, cv0 = c.belt_resistance, fs0 = c.secondary_resistance;
+    return new Scenario({
+      key: "friction", name: "3 · Increased friction / mechanical resistance", duration: 26,
+      description: `60 kg at rated voltage. Between t = 8 s and 20 s μ rises ${mu0.toFixed(2)} → ${(2.4 * mu0).toFixed(2)}, belt resistance ${cv0.toFixed(0)} → ${(2 * cv0).toFixed(0)} N·s/m, secondary resistance ${fs0.toFixed(0)} → ${(fs0 + 60).toFixed(0)} N.`,
+      observe: "Load torque, current and copper losses increase; speed and overall efficiency decrease.",
+      profiles: {
+        supply_voltage: new Profile([[0, 0], [4, p.motor.V_rated]]), load_mass: Profile.constant(60),
+        friction_coeff: new Profile([[0, mu0], [8, mu0], [20, 2.4 * mu0]]),
+        belt_resistance: new Profile([[0, cv0], [8, cv0], [20, 2 * cv0]]),
+        secondary_resistance: new Profile([[0, fs0], [8, fs0], [20, fs0 + 60]]),
+      },
+      settings: { "drive.ramp_rate": 0 },
+    });
+  },
+  voltage: (p) => {
+    const Vr = p.motor.V_rated;
+    const steps = [[0, 0.5], [6, 0.5], [6, 0.75], [12, 0.75], [12, 1.0], [18, 1.0], [18, 0.6], [24, 0.6]];
+    return new Scenario({
+      key: "voltage", name: "4 · Supply-voltage variation (direct steps)", duration: 24,
+      description: "50 kg, soft-starter off. Direct-on-line start at 50 % V_rated, then steps to 75 %, 100 % and down to 60 % at t = 6, 12, 18 s.",
+      observe: "Inrush current at start, acceleration with τ_m, speed ≈ proportional to V. On the step down the back-EMF exceeds V: the current reverses (regeneration) and the gearbox switches to generating mode.",
+      profiles: { supply_voltage: new Profile(steps.map(([t, f]) => [t, f * Vr])), load_mass: Profile.constant(50) },
+      settings: { "drive.ramp_rate": 0 },
+    });
+  },
+  estop: (p) => new Scenario({
+    key: "estop", name: "5 · Emergency stop", duration: 14,
+    description: `80 kg at rated voltage; E-stop at t = 8 s. Braking mode: '${p.drive.braking_mode}' (change it under Emergency-stop braking).`,
+    observe: "coast: the current collapses through the freewheel diode, friction alone stops the belt. dynamic: the back-EMF drives a reverse current through R_b. mechanical: constant brake torque, linear speed decay.",
+    profiles: { supply_voltage: new Profile([[0, 0], [3, p.motor.V_rated]]), load_mass: Profile.constant(80), estop: new Profile([[0, 0], [8, 0], [8, 1]]) },
+    settings: { "drive.ramp_rate": 0 },
+  }),
+  step: (p) => new Scenario({
+    key: "step", name: "6 · Sudden load change (impact loading)", duration: 24,
+    description: "Rated voltage with 30 kg; at t = 8 s 90 kg are dropped onto the belt (feeder time constant τ_f), removed at t = 16 s.",
+    observe: "Speed dip and recovery governed by the mechanical time constant, current overshoot, feed thrust while the new material is accelerated.",
+    profiles: { supply_voltage: new Profile([[0, 0], [3, p.motor.V_rated]]), load_mass: new Profile([[0, 30], [8, 30], [8, 120], [16, 120], [16, 30]]) },
+    settings: { "drive.ramp_rate": 0 },
+  }),
+};
+
+/* ------------------------------------------------------------ engine */
+const I = 0, W = 1, TH = 2, M = 3, E_SUP = 4, E_CU = 5, E_BEL = 6, E_BM = 7, E_MB = 8,
+  E_GEAR = 9, E_RES = 10, E_LIFT = 11, E_MAT = 12, E_POS = 13, E_REGEN = 14, E_MIS = 15, NS = 16;
+const ENERGY_TERMS = [
+  [E_CU, "Copper loss R·i²"], [E_BEL, "Braking resistor / freewheel diode"],
+  [E_BM, "Motor bearing & brush friction"], [E_MB, "Mechanical brake"], [E_GEAR, "Gearbox loss"],
+  [E_RES, "Belt friction, belt resistance, pulley bearings"], [E_LIFT, "Potential energy given to the load"],
+  [E_MAT, "Material acceleration (loading slip + KE discharged)"],
+];
+const SUPPLY = "supply", FREEWHEEL = "freewheel", DYN = "dynamic brake";
+const CHANNELS = ["t", "V_supply", "V_terminal", "i", "omega_m", "rpm", "omega_p", "v", "x", "theta_m", "m_load",
+  "T_e", "T_load", "T_in", "T_out", "alpha_m", "J_eq", "F_res", "P_elec", "P_em", "P_shaft", "P_mech", "P_cu",
+  "E_Wh", "direction", "motoring", "estop"];
+const LIVE_INPUTS = {
+  supply_voltage: ["drive", "supply_voltage"], load_mass: ["load", "load_mass"],
+  friction_coeff: ["conveyor", "friction_coeff"], belt_resistance: ["conveyor", "belt_resistance"],
+  secondary_resistance: ["conveyor", "secondary_resistance"], incline_deg: ["conveyor", "incline_deg"],
+  ramp_rate: ["drive", "ramp_rate"], braking_mode: ["drive", "braking_mode"],
+  R_brake: ["drive", "R_brake"], brake_torque: ["drive", "brake_torque"],
+};
+const INPUT_FIELDS = ["supply_voltage", "load_mass", "friction_coeff", "belt_resistance", "secondary_resistance", "incline_deg", "estop"];
+
+class History {
+  constructor(capacity) {
+    this.capacity = capacity;
+    this.data = {};
+    for (const c of CHANNELS) this.data[c] = new Float64Array(capacity);
+    this.n = 0; this.pos = 0;
+  }
+  append(d) {
+    for (const c of CHANNELS) this.data[c][this.pos] = d[c];
+    this.pos = (this.pos + 1) % this.capacity; this.n++;
+  }
+  get length() { return Math.min(this.n, this.capacity); }
+  /** chronological copies of the requested channels, optionally the last `window` seconds */
+  arrays(channels = CHANNELS, window = null) {
+    const len = this.length, start = this.n <= this.capacity ? 0 : this.pos;
+    const idx = (k) => (start + k) % this.capacity;
+    let k0 = 0;
+    if (window != null && len > 0) {
+      const tEnd = this.data.t[idx(len - 1)];
+      let lo = 0, hi = len;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (this.data.t[idx(mid)] < tEnd - window) lo = mid + 1; else hi = mid; }
+      k0 = lo;
+    }
+    const out = {};
+    for (const c of channels) {
+      const a = new Float64Array(len - k0), src = this.data[c];
+      for (let k = k0; k < len; k++) a[k - k0] = src[idx(k)];
+      out[c] = a;
+    }
+    return out;
+  }
+  toCSV() {
+    const a = this.arrays();
+    const rows = [CHANNELS.join(",")];
+    for (let k = 0; k < a.t.length; k++) rows.push(CHANNELS.map((c) => +a[c][k].toPrecision(10)).join(","));
+    return rows.join("\n");
+  }
+}
+
+class Engine {
+  constructor(params, scenario = null) {
+    this.params = clone(params);
+    this.scenario = scenario;
+    this.state = "idle";
+    this.reset();
+  }
+  start() { if (this.state === "idle") this.state = "running"; }
+  pause() { if (this.state === "running") this.state = "paused"; }
+  resume() { if (this.state === "paused" && !this.scenarioFinished) this.state = "running"; }
+  stop() { if (this.state === "running" || this.state === "paused") this.state = "stopped"; }
+
+  reset() {
+    this.p = this.scenario ? this.scenario.applySettings(this.params) : clone(this.params);
+    const err = validateParams(this.p);
+    if (err.length) throw new Error(err.join("; "));
+    this.estopManual = false;
+    this.rebuildManual();
+    this.refreshConstants();
+    this.bps = this.scenario ? this.scenario.breakpoints() : [];
+    this.bpIdx = 0; this.tLim = Infinity;
+    this.t = 0;
+    const inp = this.inputsAt(0);
+    this.y = new Array(NS).fill(0);
+    this.y[M] = inp.load_mass;
+    this.Vapp = this.p.drive.ramp_rate === 0 ? inp.supply_voltage : 0;
+    this.v0 = this.Vapp; this.vt0 = 0; this.vslope = 0;
+    this.diode = 0; this.diodeOrient = 1; this.prevCircuit = SUPPLY;
+    this.lastDir = 0; this.forcedDir = 0; this.forcedGear = null; this.xs = 0; this.lastCircuit = SUPPLY;
+    this.eventLog = [];
+    this.modes = { circuit: SUPPLY, brake: false, dir: 0, diode: 0, motoring: null };
+    this.h = this.chooseStep();
+    this.steps = 0; this.events = 0; this.scenarioFinished = false; this.logK = 0;
+    this.history = new History(this.p.sim.history_capacity);
+    this.log();
+    this.state = "idle";
+  }
+  setParams(params) {
+    if (this.state === "running" || this.state === "paused") throw new Error("stop or reset first");
+    const err = validateParams(params);
+    if (err.length) throw new Error(err.join("; "));
+    this.params = clone(params);
+    this.reset();
+  }
+  loadScenario(sc) { this.scenario = sc; this.reset(); }
+
+  setOperating(name, value) {
+    const [g, a] = LIVE_INPUTS[name];
+    this.params[g][a] = value; this.p[g][a] = value;
+    const err = validateParams(this.p);
+    if (err.length) throw new Error(err.join("; "));
+    if (name === "R_brake") this.refreshConstants();
+    if (name === "ramp_rate" && value === 0) this.Vapp = this.inputsAt(this.t).supply_voltage;
+    this.rebuildManual();
+  }
+  triggerEstop() { this.estopManual = true; this.rebuildManual(); }
+  releaseEstop() { this.estopManual = false; this.rebuildManual(); }
+  get estopActive() { return this.inputsAt(this.t).estop; }
+  drivenInputs() { return new Set(this.scenario ? Object.keys(this.scenario.profiles) : []); }
+
+  rebuildManual() {
+    const p = this.p;
+    this.manual = {
+      supply_voltage: p.drive.supply_voltage, load_mass: p.load.load_mass,
+      friction_coeff: p.conveyor.friction_coeff, belt_resistance: p.conveyor.belt_resistance,
+      secondary_resistance: p.conveyor.secondary_resistance, incline_deg: p.conveyor.incline_deg,
+      estop: this.estopManual,
+    };
+  }
+  inputsAt(t) {
+    if (!this.scenario) return this.manual;
+    if (t > this.tLim) t = this.tLim;
+    const v = {};
+    for (const n of INPUT_FIELDS) v[n] = this.manual[n];
+    for (const [n, pr] of Object.entries(this.scenario.profiles)) v[n] = pr.at(t);
+    v.estop = (v.estop === true || v.estop > 0.5) || this.estopManual;
+    return v;
+  }
+  refreshConstants() {
+    const p = this.p, m = p.motor, g = p.gearbox, c = p.conveyor;
+    this.J_ms = m.J + g.J_input;
+    this.J_roll = c.n_rollers * c.J_roller * (c.pulley_radius / c.roller_radius) ** 2;
+    this.J_L0 = c.J_drive_pulley + c.J_driven_pulley + this.J_roll + c.belt_mass * c.pulley_radius ** 2;
+  }
+  J_L(m) { return this.J_L0 + m * this.p.conveyor.pulley_radius ** 2; }
+  chooseStep() {
+    const s = this.p.sim;
+    let h;
+    if (s.dt > 0) h = s.dt;
+    else {
+      const m = this.p.motor, g = this.p.gearbox, c = this.p.conveyor;
+      const N = g.ratio, eta = g.efficiency, Rp = c.pulley_radius;
+      const Rw = m.R + this.p.drive.R_brake;
+      const Jmin = this.J_ms + eta * this.J_L0 / N ** 2;
+      const Beq = m.B + (c.belt_resistance * Rp ** 2 + c.B_pulley) / (eta * N ** 2);
+      const a = -Rw / m.L, b = -m.Ke / m.L, cc = m.Kt / Jmin, d = -Beq / Jmin;
+      const tr = a + d, det = a * d - b * cc, disc = tr * tr / 4 - det;
+      const lam = disc >= 0 ? Math.max(Math.abs(tr / 2 + Math.sqrt(disc)), Math.abs(tr / 2 - Math.sqrt(disc))) : Math.sqrt(det);
+      h = Math.min(0.5 / lam, s.dt_max, this.p.load.feed_time_constant / 20);
+    }
+    const n = Math.ceil(s.log_interval / h - 1e-9);
+    return s.log_interval / n;
+  }
+  voltage(t, inp) {
+    return this.p.drive.ramp_rate === 0 ? inp.supply_voltage : this.v0 + this.vslope * (t - this.vt0);
+  }
+
+  /** right-hand side; with detail=true also every derived quantity */
+  eval(t, y, mo, detail = false) {
+    const p = this.p, mp = p.motor, cp = p.conveyor;
+    const R = mp.R, L = mp.L, Kt = mp.Kt, Ke = mp.Ke, Bm = mp.B;
+    const N = p.gearbox.ratio, eta = p.gearbox.efficiency, Rp = cp.pulley_radius;
+    const i = y[I], w = y[W], m = y[M];
+    const inp = this.inputsAt(t);
+    const circ = mo.circuit;
+    let Vsup, Vt;
+    if (circ === SUPPLY) { Vsup = this.voltage(t, inp); Vt = Vsup; }
+    else if (circ === DYN) { Vsup = 0; Vt = -p.drive.R_brake * i; }
+    else { Vsup = 0; Vt = mo.diode ? -p.drive.diode_drop * mo.diode : 0; }
+    const di = (circ === FREEWHEEL && mo.diode === 0) ? 0 : (Vt - R * i - Ke * w) / L;
+    const Te = Kt * i;
+    const mdot = (inp.load_mass - m) / p.load.feed_time_constant;
+    const wp = w / N, v = Rp * wp;
+    const JL = this.J_L0 + m * Rp * Rp;
+    const beta = inp.incline_deg * Math.PI / 180;
+    const Fg = m * G * Math.sin(beta);
+    const Fc = inp.friction_coeff * G * Math.cos(beta) * (m + cp.carrying_fraction * cp.belt_mass) + inp.secondary_resistance;
+    const Fv = inp.belt_resistance * v;
+    let qin = 0;
+    if (p.load.include_feed_thrust) { qin = m / cp.length * Math.abs(v) + mdot; if (qin < 0) qin = 0; }
+    const Ff = qin * v;
+    const Tb = mo.brake ? p.drive.brake_torque : 0;
+    const Tsmooth = Rp * (Fg + Fv + Ff) + cp.B_pulley * wp;
+    const s = mo.dir;
+    let alpha, Tres, motoring, c, Tin, Tout;
+    if (s !== 0) {
+      const Tdrive = Te - Bm * w - s * Tb;
+      Tres = Tsmooth + s * Rp * Fc;
+      const k = this.J_ms * N / JL;
+      const x0 = Tdrive + k * Tres;
+      const xs = x0 * s;
+      this.xs = xs;
+      motoring = mo.motoring === null ? xs >= 0 : mo.motoring;
+      c = motoring ? 1 / (eta * N) : eta / N;
+      Tout = x0 / (k + c); Tin = c * Tout;
+      alpha = N * (Tout - Tres) / JL;
+    } else {
+      this.xs = 0; alpha = 0; Tres = Tsmooth; motoring = true; c = 1 / (eta * N); Tin = Te; Tout = Te * N;
+    }
+    const Psup = Vsup * i, Pcu = R * i * i;
+    const Pbel = circ === DYN ? p.drive.R_brake * i * i : (circ === FREEWHEEL && mo.diode ? p.drive.diode_drop * Math.abs(i) : 0);
+    const PBm = Bm * w * w;
+    const Pmb = s !== 0 ? Tb * Math.abs(w) : 0;
+    const Pgear = Tin * w - Tout * wp;
+    const Pres = Fc * Math.abs(v) + inp.belt_resistance * v * v + cp.B_pulley * wp * wp;
+    const Plift = Fg * v;
+    const Pmat = (qin - 0.5 * mdot) * v * v;
+    const Pmis = (Kt - Ke) * i * w;
+    const dy = [di, alpha, w, mdot, Psup, Pcu, Pbel, PBm, Pmb, Pgear, Pres, Plift, Pmat,
+      Psup > 0 ? Psup : 0, Psup < 0 ? -Psup : 0, Pmis];
+    if (!detail) return dy;
+    return [dy, {
+      V_supply: Vsup, V_terminal: Vt, i, omega_m: w, rpm: w * 30 / Math.PI, omega_p: wp, v,
+      x: Rp * y[TH] / N, theta_m: y[TH], m_load: m, T_e: Te, T_load: s !== 0 ? c * Tres : Te,
+      T_in: Tin, T_out: Tout, alpha_m: alpha, J_eq: this.J_ms + c * JL / N,
+      F_res: s !== 0 ? Fg + Fv + Ff + s * Fc : Fg, P_elec: Psup, P_em: Ke * w * i, P_shaft: Tin * w,
+      P_mech: Tout * wp, P_cu: Pcu, E_Wh: y[E_SUP] / 3600, direction: s, motoring: motoring ? 1 : 0,
+      estop: inp.estop ? 1 : 0, F_gravity: Fg, F_coulomb: Fc, F_viscous: Fv, F_feed: Ff, q_in: qin, mdot,
+      J_L: JL, T_res: Tres, P_gear: Pgear, P_res: Pres, P_bel: Pbel, P_Bm: PBm, P_mb: Pmb,
+      circuit: circ, brake: mo.brake, beta,
+    }];
+  }
+
+  rk4(t, y, h, mo) {
+    const n = NS, k1 = this.eval(t, y, mo), y2 = new Array(n), y3 = new Array(n), y4 = new Array(n), out = new Array(n);
+    for (let j = 0; j < n; j++) y2[j] = y[j] + 0.5 * h * k1[j];
+    const k2 = this.eval(t + 0.5 * h, y2, mo);
+    for (let j = 0; j < n; j++) y3[j] = y[j] + 0.5 * h * k2[j];
+    const k3 = this.eval(t + 0.5 * h, y3, mo);
+    for (let j = 0; j < n; j++) y4[j] = y[j] + h * k3[j];
+    const k4 = this.eval(t + h, y4, mo);
+    const h6 = h / 6;
+    for (let j = 0; j < n; j++) out[j] = y[j] + h6 * (k1[j] + 2 * k2[j] + 2 * k3[j] + k4[j]);
+    return out;
+  }
+
+  event(t, text) { this.eventLog.push([t, text]); if (this.eventLog.length > 500) this.eventLog.splice(0, 100); }
+  lastEventTime(prefix, after = -Infinity) {
+    for (const [t, txt] of this.eventLog) if (t > after && txt.startsWith(prefix)) return t;
+    return NaN;
+  }
+
+  determineModes(t, y) {
+    const inp = this.inputsAt(t), bm = this.p.drive.braking_mode;
+    let circuit, brake;
+    if (inp.estop) { circuit = bm.startsWith("dynamic") ? DYN : FREEWHEEL; brake = bm.includes("mechanical"); }
+    else { circuit = SUPPLY; brake = false; }
+    if (circuit === FREEWHEEL) {
+      if (this.prevCircuit !== FREEWHEEL) {
+        const si = Math.sign(y[I]);
+        this.diodeOrient = si !== 0 ? si : (y[W] >= 0 ? 1 : -1);
+        this.diode = si;
+      }
+      if (this.diode === 0) {
+        const d = this.diodeOrient;
+        if (d * this.p.motor.Ke * y[W] < -this.p.drive.diode_drop) this.diode = d;
+      }
+    } else this.diode = 0;
+    if (circuit !== SUPPLY && this.prevCircuit === SUPPLY) this.Vapp = 0;
+    this.prevCircuit = circuit;
+
+    const w = y[W];
+    let s;
+    if (w > 0) s = 1;
+    else if (w < 0) s = -1;
+    else if (this.forcedDir) { s = this.forcedDir; this.forcedDir = 0; }
+    else {
+      s = 0;
+      const probe = { circuit, brake, dir: 1, diode: this.diode, motoring: null };
+      if (this.eval(t, y, probe)[W] > 0) s = 1;
+      else { probe.dir = -1; if (this.eval(t, y, probe)[W] < 0) s = -1; }
+    }
+    if (s !== this.lastDir) {
+      if (s === 0) this.event(t, "standstill: static friction / brake holds");
+      else if (this.lastDir === 0) this.event(t, `break-away (${s > 0 ? "forward" : "reverse"})`);
+      else this.event(t, "direction reversal");
+      this.lastDir = s; this.forcedGear = null;
+    }
+    if (circuit !== this.lastCircuit) {
+      this.event(t, `armature circuit: ${circuit}` + (brake ? " + mechanical brake" : ""));
+      this.lastCircuit = circuit;
+    }
+    let motoring = null;
+    if (s !== 0 && this.p.gearbox.efficiency < 1) {
+      if (this.forcedGear !== null) { motoring = this.forcedGear; this.forcedGear = null; }
+      else { this.eval(t, y, { circuit, brake, dir: s, diode: this.diode, motoring: null }); motoring = this.xs >= 0; }
+    }
+    return { circuit, brake, dir: s, diode: this.diode, motoring };
+  }
+
+  eventComponents(t, y, mo) {
+    const comps = [];
+    if (mo.dir !== 0) {
+      comps.push(["speed", mo.dir * y[W]]);
+      if (mo.motoring !== null) { this.eval(t, y, mo); comps.push(["gear", mo.motoring ? this.xs : -this.xs]); }
+    } else {
+      const probe = { ...mo, dir: 1 };
+      const ap = this.eval(t, y, probe)[W];
+      probe.dir = -1;
+      const am = this.eval(t, y, probe)[W];
+      comps.push(["stick", Math.min(-ap, am)]);
+    }
+    if (mo.circuit === FREEWHEEL && mo.diode !== 0) comps.push(["diode", mo.diode * y[I]]);
+    return comps;
+  }
+  eventValue(t, y, mo) {
+    const c = this.eventComponents(t, y, mo);
+    return c.length ? Math.min(...c.map((x) => x[1])) : Infinity;
+  }
+  locateEvent(t0, y0, h, mo, y1) {
+    let lo = 0, hi = h, glo = Math.max(this.eventValue(t0, y0, mo), 1e-300), ghi = this.eventValue(t0 + h, y1, mo);
+    let yHi = y1, side = 0;
+    for (let it = 0; it < 60; it++) {
+      let tau = (lo * ghi - hi * glo) / (ghi - glo);
+      if (!(lo < tau && tau < hi)) tau = 0.5 * (lo + hi);
+      const yt = this.rk4(t0, y0, tau, mo);
+      const gt = this.eventValue(t0 + tau, yt, mo);
+      if (gt > 0) { lo = tau; glo = gt; if (side === 1) ghi *= 0.5; side = 1; }
+      else { hi = tau; ghi = gt; yHi = yt; if (side === -1) glo *= 0.5; side = -1; }
+      if (hi - lo < 1e-11 || (-1e-12 < gt && gt <= 0)) break;
+    }
+    return [hi, yHi];
+  }
+  substep(h) {
+    const t0 = this.t, y0 = this.y;
+    const mo = this.determineModes(t0, y0);
+    if (this.p.drive.ramp_rate > 0) {
+      if (mo.circuit === SUPPLY) {
+        const target = this.inputsAt(t0 + h).supply_voltage;
+        const lim = this.p.drive.ramp_rate * h;
+        const dv = Math.max(-lim, Math.min(lim, target - this.Vapp));
+        this.v0 = this.Vapp; this.vt0 = t0; this.vslope = dv / h;
+      } else { this.v0 = 0; this.vt0 = t0; this.vslope = 0; }
+    }
+    this.tLim = t0 + h - 1e-9 * h;
+    let y1 = this.rk4(t0, y0, h, mo), tau = h;
+    if (this.eventValue(t0 + h, y1, mo) < 0) {
+      [tau, y1] = this.locateEvent(t0, y0, h, mo, y1);
+      y1 = y1.slice();
+      const t1 = t0 + tau;
+      const comps = this.eventComponents(t1, y1, mo);
+      const gmin = Math.min(...comps.map((c) => c[1]));
+      for (const [kind, val] of comps) {
+        if (val > 1e-9 && val !== gmin) continue;
+        if (kind === "speed") y1[W] = 0;
+        else if (kind === "diode") { y1[I] = 0; this.diode = 0; this.event(t1, "freewheel diode blocks (i = 0)"); }
+        else if (kind === "gear") this.forcedGear = !mo.motoring;
+        else if (kind === "stick") {
+          const probe = { ...mo, dir: 1 };
+          const ap = this.eval(t1, y1, probe)[W];
+          probe.dir = -1;
+          const am = this.eval(t1, y1, probe)[W];
+          this.forcedDir = -ap <= am ? 1 : -1;
+        }
+      }
+      this.events++;
+    }
+    this.tLim = Infinity;
+    if (this.p.drive.ramp_rate > 0) this.Vapp = this.v0 + this.vslope * tau;
+    this.t = t0 + tau; this.y = y1; this.modes = mo; this.steps++;
+    return tau;
+  }
+  /** integrate `duration` s of simulated time (only when running); maxWallMs bounds CPU time */
+  advance(duration, maxWallMs = null) {
+    if (this.state !== "running" || duration <= 0) return 0;
+    const tStart = this.t;
+    let tEnd = this.t + duration;
+    if (this.scenario) tEnd = Math.min(tEnd, this.scenario.duration);
+    const dtLog = this.p.sim.log_interval;
+    const nowf = typeof performance !== "undefined" ? () => performance.now() : () => Date.now();
+    const wall0 = nowf();
+    let guard = 0;
+    while (this.t < tEnd - 1e-12) {
+      let h = Math.min(this.h, tEnd - this.t);
+      const tLog = (this.logK + 1) * dtLog;
+      h = Math.min(h, tLog - this.t);
+      while (this.bpIdx < this.bps.length && this.bps[this.bpIdx] <= this.t + 1e-12) this.bpIdx++;
+      if (this.bpIdx < this.bps.length) h = Math.min(h, this.bps[this.bpIdx] - this.t);
+      if (h <= 1e-13) this.t = Math.min(this.t + 1e-13, tEnd);
+      else {
+        this.substep(h);
+        if (this.bpIdx < this.bps.length && Math.abs(this.t - this.bps[this.bpIdx]) < 1e-9) this.t = this.bps[this.bpIdx];
+      }
+      if (this.t >= tLog - 1e-12) {
+        if (Math.abs(this.t - tLog) < 1e-9) this.t = tLog;
+        this.logK++; this.log();
+      }
+      if (maxWallMs !== null && (++guard & 31) === 0 && nowf() - wall0 > maxWallMs) break;
+    }
+    if (this.scenario && this.t >= this.scenario.duration - 1e-9) { this.scenarioFinished = true; this.state = "paused"; }
+    return this.t - tStart;
+  }
+  run(duration) { this.start(); if (this.state === "paused") this.resume(); this.advance(duration); return this; }
+  log() { const d = this.eval(this.t, this.y, this.modes, true)[1]; d.t = this.t; this.history.append(d); }
+  snapshot() {
+    const d = this.eval(this.t, this.y, this.modes, true)[1];
+    return Object.assign(d, { t: this.t, h: this.h, steps: this.steps, events: this.events, state: this.state,
+      E_supply: this.y[E_SUP], E_regen: this.y[E_REGEN], E_drawn: this.y[E_POS] });
+  }
+  storedEnergy(y = this.y) {
+    const N = this.p.gearbox.ratio;
+    return [0.5 * this.J_ms * y[W] ** 2 + 0.5 * this.J_L(y[M]) * (y[W] / N) ** 2, 0.5 * this.p.motor.L * y[I] ** 2];
+  }
+  energyLedger() {
+    const y = this.y, [KE, Emag] = this.storedEnergy();
+    const terms = ENERGY_TERMS.map(([k, lab]) => [lab, y[k]]);
+    const rhs = KE + Emag + terms.reduce((s, x) => s + x[1], 0);
+    const lhs = y[E_SUP] + y[E_MIS];
+    const resid = lhs - rhs;
+    const scale = Math.max(Math.abs(y[E_SUP]), y[E_POS] + y[E_REGEN], terms.reduce((s, x) => s + Math.abs(x[1]), 0), 1e-12);
+    return { E_supply: y[E_SUP], E_drawn: y[E_POS], E_regenerated: y[E_REGEN], E_mismatch: y[E_MIS],
+      kinetic: KE, magnetic: Emag, terms, residual: resid, relative_residual: resid / scale };
+  }
+}
+
+/* ------------------------------------------------------------ analysis */
+function opFromParams(p) {
+  return { V: p.drive.supply_voltage, m: p.load.load_mass, mu: p.conveyor.friction_coeff,
+    c_v: p.conveyor.belt_resistance, F_s: p.conveyor.secondary_resistance, incline_deg: p.conveyor.incline_deg };
+}
+function inertias(p, m) {
+  const c = p.conveyor, g = p.gearbox;
+  const J_ms = p.motor.J + g.J_input;
+  const J_roll = c.n_rollers * c.J_roller * (c.pulley_radius / c.roller_radius) ** 2;
+  const J_L = c.J_drive_pulley + c.J_driven_pulley + J_roll + (c.belt_mass + m) * c.pulley_radius ** 2;
+  return { J_ms, J_roll, J_L, J_eq_mot: J_ms + J_L / (g.efficiency * g.ratio ** 2), J_eq_gen: J_ms + g.efficiency * J_L / g.ratio ** 2 };
+}
+function forces(p, op) {
+  const c = p.conveyor, beta = op.incline_deg * Math.PI / 180;
+  const F_g = op.m * G * Math.sin(beta);
+  const N_bed = G * Math.cos(beta) * (op.m + c.carrying_fraction * c.belt_mass);
+  return { beta, F_g, N_bed, F_c: op.mu * N_bed + op.F_s, lam: p.load.include_feed_thrust ? op.m / c.length : 0 };
+}
+function loadCoeffs(p, op, motoring = true) {
+  const N = p.gearbox.ratio, eta = p.gearbox.efficiency, Rp = p.conveyor.pulley_radius;
+  const cf = motoring ? 1 / (eta * N) : eta / N, f = forces(p, op);
+  return Object.assign({ c: cf, a0: cf * Rp * (f.F_g + f.F_c), a1: cf * (op.c_v * Rp ** 2 + p.conveyor.B_pulley) / N,
+    a2: cf * f.lam * Rp ** 3 / N ** 2 }, f);
+}
+function quadraticRoot(A, B, C) {
+  if (Math.abs(A) < 1e-300) return -C / B;
+  const disc = B * B - 4 * A * C;
+  if (disc < 0) return NaN;
+  const q = -0.5 * (B + Math.sign(B || 1) * Math.sqrt(disc));
+  const r = [q / A, q !== 0 ? C / q : NaN].filter((x) => x >= 0);
+  return r.length ? Math.min(...r) : NaN;
+}
+function steadyState(p, op) {
+  const m = p.motor, N = p.gearbox.ratio, Rp = p.conveyor.pulley_radius;
+  let res = null;
+  for (const motoring of [true, false]) {
+    const k = loadCoeffs(p, op, motoring);
+    const A = k.a2, B = m.B + k.a1 + m.Kt * m.Ke / m.R, C = k.a0 - m.Kt * op.V / m.R;
+    if (C >= 0 && motoring) { res = Object.assign({ stalled: true, omega: 0, i: op.V / m.R }, k); break; }
+    const w = quadraticRoot(A, B, C);
+    const Tres = (k.a0 + k.a1 * w + k.a2 * w * w) / k.c;
+    if ((Tres >= 0) === motoring) { res = Object.assign({ stalled: false, omega: w }, k); break; }
+  }
+  if (!res) throw new Error("no consistent steady state");
+  if (res.stalled) {
+    return Object.assign(res, { v: 0, T_e: m.Kt * res.i, T_load: m.Kt * res.i, P_elec: op.V * res.i, P_cu: m.R * res.i ** 2,
+      P_shaft: 0, P_mech: 0, P_conv: 0, eta_motor: 0, eta_trans: 0, eta_total: 0, T_out: 0, rpm: 0, F_res: 0 });
+  }
+  const w = res.omega, T_load = res.a0 + res.a1 * w + res.a2 * w * w, T_e = m.B * w + T_load, i = T_e / m.Kt;
+  const v = Rp * w / N, P_elec = op.V * i, P_shaft = T_load * w, T_out = T_load / res.c, P_mech = T_out * w / N;
+  const f = forces(p, op), F_res = f.F_g + f.F_c + op.c_v * v + f.lam * v * v, P_conv = F_res * v;
+  return Object.assign(res, { i, v, T_e, T_load, T_out, P_elec, P_cu: m.R * i * i, P_em: T_e * w, P_shaft, P_mech,
+    P_conv, F_res, eta_motor: P_shaft / P_elec, eta_trans: P_conv / P_shaft, eta_total: P_conv / P_elec, rpm: w * 30 / Math.PI });
+}
+function maxLoadMass(p, V = null, Ilim = null) {
+  V = V ?? p.motor.V_rated; Ilim = Ilim ?? p.motor.I_rated;
+  const b = opFromParams(p);
+  const cur = (mass) => { const s = steadyState(p, { ...b, V, m: mass }); return s.stalled ? Infinity : s.i; };
+  if (cur(0) >= Ilim) return 0;
+  let lo = 0, hi = 50;
+  while (cur(hi) < Ilim) { lo = hi; hi *= 2; if (hi > 1e6) return Infinity; }
+  for (let k = 0; k < 80; k++) { const mid = 0.5 * (lo + hi); if (cur(mid) < Ilim) lo = mid; else hi = mid; }
+  return lo;
+}
+function stallLoadMass(p, V = null) {
+  V = V ?? p.motor.V_rated;
+  const b = opFromParams(p), Tst = p.motor.Kt * V / p.motor.R;
+  const k0 = loadCoeffs(p, { ...b, V, m: 0 }), k1 = loadCoeffs(p, { ...b, V, m: 1 });
+  const slope = k1.a0 - k0.a0;
+  return slope <= 0 ? Infinity : Math.max((Tst - k0.a0) / slope, 0);
+}
+function stopTime(J, a0, b, a2, w0) {
+  if (w0 <= 0) return 0;
+  if (a2 <= 1e-15) {
+    if (b <= 1e-15) return a0 > 0 ? J * w0 / a0 : Infinity;
+    if (a0 <= 0) return Infinity;
+    return J / b * Math.log(1 + b * w0 / a0);
+  }
+  const disc = b * b - 4 * a2 * a0;
+  if (Math.abs(disc) < 1e-18) return 2 * J * (1 / b - 1 / (2 * a2 * w0 + b));
+  if (disc < 0) { const s = Math.sqrt(-disc); return 2 * J / s * (Math.atan((2 * a2 * w0 + b) / s) - Math.atan(b / s)); }
+  const s = Math.sqrt(disc);
+  return J / s * Math.log(((2 * a2 * w0 + b - s) * (b + s)) / ((2 * a2 * w0 + b + s) * (b - s)));
+}
+function stopDistance(J, a0, b, a2, w0, Rp, N) {
+  const n = 4000, dw = w0 / n;
+  let s = 0;
+  for (let k = 0; k <= n; k++) { const w = k * dw, f = J * w / (a0 + b * w + a2 * w * w); s += (k === 0 || k === n ? 0.5 : 1) * f; }
+  return Rp / N * s * dw;
+}
+function brakingAnalysis(p, op, ss = null) {
+  ss = ss || steadyState(p, op);
+  const m = p.motor, d = p.drive, N = p.gearbox.ratio, Rp = p.conveyor.pulley_radius, w0 = ss.omega;
+  const inert = inertias(p, op.m), kr = inert.J_ms * N / inert.J_L, out = {};
+  for (const mode of BRAKING_MODES) {
+    const Tb = mode.includes("mechanical") ? d.brake_torque : 0;
+    const bel = mode.startsWith("dynamic") ? m.Kt * m.Ke / (m.R + d.R_brake) : 0;
+    const km = loadCoeffs(p, op, true);
+    const Tres0 = (km.a0 + km.a1 * w0 + km.a2 * w0 * w0) / km.c;
+    const motoring = (-bel * w0 - m.B * w0 - Tb + kr * Tres0) >= 0;
+    const k = loadCoeffs(p, op, motoring), J = motoring ? inert.J_eq_mot : inert.J_eq_gen;
+    const a0 = k.a0 + Tb, b = m.B + k.a1 + bel;
+    out[mode] = { t_stop: stopTime(J, a0, b, k.a2, w0), x_stop: stopDistance(J, a0, b, k.a2, w0, Rp, N), motoring, J, a0, b, a2: k.a2,
+      i_peak: mode.startsWith("dynamic") ? -m.Ke * w0 / (m.R + d.R_brake) : 0 };
+  }
+  return out;
+}
+function dynamics(p, op, ss) {
+  const m = p.motor, J = inertias(p, op.m).J_eq_mot, w = ss.omega;
+  const Bp = m.B + ss.a1 + 2 * ss.a2 * w;
+  const a = m.L * J, b = m.R * J + m.L * Bp, c = m.R * Bp + m.Kt * m.Ke;
+  const disc = b * b - 4 * a * c;
+  const poles = disc >= 0 ? [(-b + Math.sqrt(disc)) / (2 * a), (-b - Math.sqrt(disc)) / (2 * a)].map((x) => ({ re: x, im: 0 }))
+    : [{ re: -b / (2 * a), im: Math.sqrt(-disc) / (2 * a) }, { re: -b / (2 * a), im: -Math.sqrt(-disc) / (2 * a) }];
+  const slow = Math.min(...poles.map((q) => Math.abs(q.re)));
+  return { J, B_lin: Bp, poles, wn: Math.sqrt(c / a), zeta: b / (2 * Math.sqrt(a * c)), tau_e: m.L / m.R,
+    tau_m: J * m.R / (m.Kt * m.Ke + m.R * Bp), t_settle: 4 / slow };
+}
+/** exact solution of x' = A x + b for the linear 2nd-order model (a2 neglected) */
+function linearResponse(p, op, ss, dyn, x0, t) {
+  const m = p.motor, J = dyn.J, B = m.B + ss.a1;
+  const A = [[-m.R / m.L, -m.Ke / m.L], [m.Kt / J, -B / J]], bv = [op.V / m.L, -ss.a0 / J];
+  const det = A[0][0] * A[1][1] - A[0][1] * A[1][0];
+  const xss = [-(A[1][1] * bv[0] - A[0][1] * bv[1]) / det, -(-A[1][0] * bv[0] + A[0][0] * bv[1]) / det];
+  const s = (A[0][0] + A[1][1]) / 2, disc = s * s - det;
+  const e0 = [x0[0] - xss[0], x0[1] - xss[1]];
+  return t.map((tt) => {
+    let f, g; // e^{At} = e^{st}[f I + g (A − sI)]
+    if (disc > 1e-12) { const q = Math.sqrt(disc); f = Math.cosh(q * tt); g = Math.sinh(q * tt) / q; }
+    else if (disc < -1e-12) { const q = Math.sqrt(-disc); f = Math.cos(q * tt); g = Math.sin(q * tt) / q; }
+    else { f = 1; g = tt; }
+    const es = Math.exp(s * tt);
+    const M00 = es * (f + g * (A[0][0] - s)), M01 = es * g * A[0][1], M10 = es * g * A[1][0], M11 = es * (f + g * (A[1][1] - s));
+    return [xss[0] + M00 * e0[0] + M01 * e0[1], xss[1] + M10 * e0[0] + M11 * e0[1]];
+  });
+}
+
+if (typeof module !== "undefined") {
+  module.exports = { G, BRAKING_MODES, defaultParams, validateParams, clone, Profile, Scenario, SCENARIOS, Engine,
+    History, CHANNELS, ENERGY_TERMS, LIVE_INPUTS, opFromParams, inertias, forces, loadCoeffs, steadyState,
+    maxLoadMass, stallLoadMass, stopTime, brakingAnalysis, dynamics, linearResponse };
+}
+
+</script>
+<script>
+"use strict";
+/* =====================================================================
+ * SCENE — animated side view, drawn only from the simulation snapshot
+ * (port of visualization.ConveyorScene). Belt marks and objects move with
+ * x = Rp·θm/N, pulleys turn with θp = θm/N, idlers with x/r_r.
+ * ===================================================================== */
+const SC = {
+  bg: "#151b22", floor: "#262f39", frame: "#46525f", frameDark: "#323c47", belt: "#0c0d0e",
+  beltEdge: "#3a4047", mark: "#8d99a6", pulley: "#6b7785", rim: "#a9b5c1", spoke: "#26303a",
+  hub: "#c9d3dc", box: "#c58b4e", boxEdge: "#7c5228", boxText: "#1b1209", motor: "#2f6db3",
+  motorDark: "#1d4a80", gearbox: "#5c6b7a", gear: "#9aa7b4", accent: "#f0a63a", text: "#dfe6ee",
+  text2: "#8fa3b8", good: "#0aac23", warn: "#fbb315", crit: "#dc3c3d", bed: "#5b4a3a",
+};
+function rgba(c) {
+  if (!c) return null;
+  let a = 1;
+  if (Array.isArray(c)) { a = c[1]; c = c[0]; }
+  const h = c.replace("#", "");
+  return `rgba(${parseInt(h.slice(0, 2), 16)},${parseInt(h.slice(2, 4), 16)},${parseInt(h.slice(4, 6), 16)},${a})`;
+}
+
+function arcPts(cx, cy, r, a0, a1, n = 24) {
+  const out = [];
+  for (let k = 0; k <= n; k++) { const a = (a0 + (a1 - a0) * k / n) * Math.PI / 180; out.push([cx + r * Math.cos(a), cy - r * Math.sin(a)]); }
+  return out;
+}
+
+function buildScene(p, s, W, H, frameDt, fb) {
+  const c = p.conveyor, N = p.gearbox.ratio, out = [];
+  const T = (pos, text, color, size, align, bold) => out.push(["text", pos, text, color, size * fb, align, bold]);
+  const arcArrow = (cx, cy, r, dir, color, width, span, start) => {
+    if (!dir) return;
+    const [a0, a1] = dir > 0 ? [start + span, start] : [start, start + span];
+    const pts = arcPts(cx, cy, r, a0, a1, 18);
+    out.push(["line", pts, color, width, false]);
+    const [x1, y1] = pts[pts.length - 2], [x2, y2] = pts[pts.length - 1];
+    const ang = Math.atan2(y2 - y1, x2 - x1), hl = 3.5 * width + 3;
+    out.push(["poly", [[x2, y2], [x2 - hl * Math.cos(ang - 0.45), y2 - hl * Math.sin(ang - 0.45)],
+      [x2 - hl * Math.cos(ang + 0.45), y2 - hl * Math.sin(ang + 0.45)]], color, null, 0]);
+  };
+  const rotor = (cx, cy, r, angle, n, fill, rim, spoke, hub, blur = false) => {
+    out.push(["circle", [cx, cy], r, fill, rim, 2]);
+    if (blur) for (let k = 0; k < 3; k++) out.push(["circle", [cx, cy], r * (0.35 + 0.2 * k), null, [spoke, 0.55], 1.2]);
+    else for (let k = 0; k < n; k++) {
+      const a = angle + 2 * Math.PI * k / n;
+      out.push(["line", [[cx + 0.18 * r * Math.cos(a), cy - 0.18 * r * Math.sin(a)], [cx + 0.88 * r * Math.cos(a), cy - 0.88 * r * Math.sin(a)]],
+        spoke, Math.max(1.5, r * 0.09), false]);
+    }
+    out.push(["circle", [cx, cy], Math.max(2.5, r * 0.16), hub, null, 0]);
+  };
+  const gear = (cc, r, teeth, angle) => {
+    const pts = [];
+    for (let k = 0; k < teeth * 2; k++) { const a = angle + Math.PI * k / teeth, rad = k % 2 === 0 ? r : r * 0.82; pts.push([cc[0] + rad * Math.cos(a), cc[1] - rad * Math.sin(a)]); }
+    out.push(["poly", pts, SC.gear, SC.rim, 1]);
+    out.push(["circle", cc, r * 0.25, SC.spoke, null, 0]);
+  };
+
+  out.push(["rrect", [0, 0, W, H], 0, SC.bg, null, 0]);
+  const beta = s.beta, thetaM = s.theta_m, thetaP = thetaM / N, xb = s.x, v = s.v, w = s.omega_m;
+  const yFloor = 0.9 * H, r = Math.max(14, Math.min(0.065 * H, 0.035 * W)), xTail = 0.13 * W, L0 = 0.62 * W;
+  const topBand = 0.2 * H, botBand = 0.52 * H, riseMax = botBand - topBand;
+  const Lvis = Math.abs(Math.sin(beta)) < 1e-6 ? L0 : Math.min(L0, riseMax / Math.abs(Math.sin(beta)));
+  const rise = Lvis * Math.sin(beta), yTail = 0.5 * (topBand + botBand) + rise / 2;
+  const ux = Math.cos(beta), uy = -Math.sin(beta), nx = Math.sin(beta), ny = Math.cos(beta);
+  const P = (xl, yl) => [xTail + xl * ux + yl * nx, yTail + xl * uy + yl * ny];
+  const head = P(Lvis, 0), tail = P(0, 0);
+
+  // floor, legs, stringer
+  out.push(["rrect", [0, yFloor, W, H - yFloor], 0, SC.floor, null, 0]);
+  for (let k = 0; k < W; k += 22) out.push(["line", [[k, yFloor + 12], [k + 12, yFloor]], [SC.frameDark, 0.6], 1, false]);
+  for (const f of [0.06, 0.34, 0.62]) {
+    const [xa, ya] = P(f * Lvis, r + 6);
+    out.push(["line", [[xa, ya], [xa, yFloor]], SC.frame, 5, false]);
+    out.push(["rrect", [xa - 9, yFloor - 4, 18, 4], 1, SC.frameDark, null, 0]);
+  }
+  out.push(["poly", [P(0, -4), P(Lvis, -4), P(Lvis, 6), P(0, 6)], SC.frameDark, null, 0]);
+
+  // drive unit (schematic)
+  const gbW = 0.085 * W, gbH = 0.12 * H, gbX = head[0] - gbW / 2, gbY = yFloor - gbH - 0.05 * H;
+  out.push(["line", [[head[0], gbY], head], SC.gear, 6, false]);
+  const mW = 0.11 * W, mH = 0.085 * H, mX = gbX - 0.03 * W - mW, mY = gbY + (gbH - mH) / 2;
+  out.push(["line", [[mX + mW, mY + mH / 2], [gbX, mY + mH / 2]], SC.gear, 5, false]);
+  out.push(["rrect", [gbX + gbW * 0.15, yFloor - 0.05 * H, gbW * 0.7, 0.05 * H], 2, SC.frameDark, null, 0]);
+  out.push(["rrect", [mX + mW * 0.1, mY + mH, mW * 0.8, yFloor - mY - mH], 2, SC.frameDark, null, 0]);
+  out.push(["rrect", [gbX, gbY, gbW, gbH], 6, SC.gearbox, SC.rim, 1.5]);
+  const gR = Math.min(gbW, gbH) * 0.3, wheelC = [gbX + gbW * 0.6, gbY + gbH * 0.55], pinR = gR * 0.42;
+  const pinC = [wheelC[0] - gR - pinR + 2, wheelC[1]];
+  const fast = Math.abs(w) * frameDt / (2 * Math.PI) > 0.25;
+  gear(wheelC, gR, 16, -thetaP);
+  if (fast) { out.push(["circle", pinC, pinR, [SC.gear, 0.55], SC.rim, 1]); out.push(["circle", pinC, pinR * 0.55, null, [SC.spoke, 0.6], 1]); }
+  else gear(pinC, pinR, 8, thetaM);
+  T([gbX + gbW + 10, gbY + gbH * 0.35], `Gearbox ${+N.toFixed(2)}:1`, SC.text, 11, "left", true);
+  T([gbX + gbW + 10, gbY + gbH * 0.35 + 15 * fb], `η = ${p.gearbox.efficiency.toFixed(2)}`, SC.text2, 10, "left", false);
+  if (s.direction !== 0) T([gbX + gbW + 10, gbY + gbH * 0.35 + 30 * fb], s.motoring > 0.5 ? "▶ motoring" : "◀ generating",
+    s.motoring > 0.5 ? SC.good : SC.warn, 10, "left", true);
+  out.push(["rrect", [mX, mY, mW, mH], 7, SC.motor, SC.motorDark, 1.5]);
+  for (let k = 1; k < 7; k++) { const xf = mX + mW * (0.18 + 0.11 * k); out.push(["line", [[xf, mY + 4], [xf, mY + mH - 4]], SC.motorDark, 2, false]); }
+  const discC = [mX + mW * 0.16, mY + mH / 2], discR = mH * 0.33;
+  rotor(discC[0], discC[1], discR, -thetaM, 3, SC.motorDark, SC.rim, SC.hub, SC.hub, fast);
+  arcArrow(discC[0], discC[1], discR + 7, (w > 1e-6) - (w < -1e-6), SC.accent, 2, 120, 30);
+  T([mX + mW / 2, mY - 10 * fb], `DC motor  ${s.rpm.toFixed(0)} rpm`, SC.text, 11, "center", true);
+
+  // slider bed, idlers
+  out.push(["poly", [P(0.03 * Lvis, -r + 3), P(0.97 * Lvis, -r + 3), P(0.97 * Lvis, -r + 8), P(0.03 * Lvis, -r + 8)], SC.bed, null, 0]);
+  const nDraw = Math.min(c.n_rollers, 12), rr = Math.max(5, r * 0.33);
+  for (let k = 0; k < nDraw; k++) {
+    const xl = Lvis * (0.12 + 0.62 * (k + 0.5) / Math.max(nDraw, 1)), [cx, cy] = P(xl, r + rr + 1);
+    rotor(cx, cy, rr, xb / c.roller_radius, 3, SC.pulley, SC.rim, SC.spoke, SC.hub);
+  }
+
+  // belt loop (arcs expressed in the belt frame)
+  const bdeg = beta * 180 / Math.PI;
+  const headArc = arcPts(head[0], head[1], r, 90 + bdeg, -90 + bdeg, 20), tailArc = arcPts(tail[0], tail[1], r, 270 + bdeg, 90 + bdeg, 20);
+  const loop = [P(0, -r), P(Lvis, -r), ...headArc, P(Lvis, r), P(0, r), ...tailArc];
+  out.push(["line", loop, SC.beltEdge, 7, false]);
+  out.push(["line", loop, SC.belt, 4, false]);
+  const LrealLoop = 2 * c.length + 2 * Math.PI * c.pulley_radius, LvisLoop = 2 * Lvis + 2 * Math.PI * r;
+  const pitch = LvisLoop / 36, offset = (((xb / LrealLoop * LvisLoop) % pitch) + pitch) % pitch;
+  for (let k = 0; k < 36; k++) {
+    let sv = (offset + k * pitch) % LvisLoop, pt, nrm;
+    if (sv < Lvis) { pt = P(sv, -r); nrm = [-nx, -ny]; }
+    else if ((sv -= Lvis) < Math.PI * r) { const a = Math.PI / 2 - sv / r + beta; pt = [head[0] + r * Math.cos(a), head[1] - r * Math.sin(a)]; nrm = [Math.cos(a), -Math.sin(a)]; }
+    else if ((sv -= Math.PI * r) < Lvis) { pt = P(Lvis - sv, r); nrm = [nx, ny]; }
+    else { sv -= Lvis; const a = -Math.PI / 2 - sv / r + beta; pt = [tail[0] + r * Math.cos(a), tail[1] - r * Math.sin(a)]; nrm = [Math.cos(a), -Math.sin(a)]; }
+    out.push(["line", [[pt[0] - nrm[0] * 3, pt[1] - nrm[1] * 3], [pt[0] + nrm[0] * 3, pt[1] + nrm[1] * 3]], SC.mark, 1.6, false]);
+  }
+  // pulleys
+  rotor(tail[0], tail[1], r - 3, -thetaP, 4, SC.pulley, SC.rim, SC.spoke, SC.hub);
+  rotor(head[0], head[1], r - 3, -thetaP, 4, SC.pulley, SC.rim, SC.spoke, SC.hub);
+  const sgnV = (v > 1e-6) - (v < -1e-6);
+  arcArrow(head[0], head[1], r + 10, sgnV, SC.accent, 2.2, 120, -30);
+  arcArrow(tail[0], tail[1], r + 10, sgnV, SC.accent, 2.2, 120, 90);
+  T([tail[0], tail[1] + r + 22 + rr * 2], "tail (driven) pulley", SC.text2, 10, "center", false);
+  // hopper & discharge
+  const [hx, hy] = P(0.02 * Lvis, -r - 0.17 * H);
+  out.push(["poly", [[hx - 26, hy - 18], [hx + 34, hy - 18], [hx + 14, hy + 16], [hx - 6, hy + 16]], SC.frameDark, SC.frame, 1.5]);
+  T([hx + 4, hy - 30], "loading", SC.text2, 10, "center", false);
+  const [dx, dy] = P(Lvis + r + 4, -r + 4);
+  out.push(["poly", [[dx, dy], [dx + 0.06 * W, dy + 0.12 * H], [dx + 0.06 * W - 10, dy + 0.12 * H + 6], [dx - 8, dy + 8]], SC.frameDark, SC.frame, 1.5]);
+  T([dx + 0.03 * W + 14, dy + 0.15 * H + 8], "discharge", SC.text2, 10, "center", false);
+
+  // transported objects
+  const mLoad = s.m_load, mObj = p.load.object_mass;
+  if (mLoad > 1e-6) {
+    const boxLen = 0.35 * Math.cbrt(mObj / 10), nMax = Math.max(1, Math.floor(c.length / (1.4 * boxLen)));
+    const n = Math.min(Math.max(1, Math.round(mLoad / mObj)), nMax), mEach = mLoad / n, scale = Lvis / c.length;
+    const bw = Math.max(12, Math.min(boxLen * Math.cbrt(mEach / mObj) * scale, 0.9 * Lvis / n)), bh = bw * 0.72;
+    for (let k = 0; k < n; k++) {
+      const sk = (((xb + k * c.length / n) % c.length) + c.length) % c.length, xl = sk * scale, y0 = -r - 2;
+      out.push(["poly", [P(xl - bw / 2, y0), P(xl + bw / 2, y0), P(xl + bw / 2, y0 - bh), P(xl - bw / 2, y0 - bh)], SC.box, SC.boxEdge, 1.5]);
+      out.push(["line", [P(xl - bw / 2, y0 - bh * 0.55), P(xl + bw / 2, y0 - bh * 0.55)], [SC.boxEdge, 0.6], 1, false]);
+      if (bw >= 30 * fb) T(P(xl, y0 - bh * 0.3), `${mEach.toFixed(0)} kg`, SC.boxText, 9, "center", true);
+    }
+  }
+  // velocity arrow
+  const ax = P(0.5 * Lvis, 0)[0], ay = 72 * Math.min(fb, 1.25);
+  T([ax, ay - 17 * fb], `v = ${v.toFixed(3)} m/s`, SC.text, 13, "center", true);
+  if (sgnV) {
+    const lv = Math.min(0.22 * W, 30 + 0.12 * W * Math.abs(v));
+    const a0 = [ax - sgnV * lv / 2 * ux, ay - sgnV * lv / 2 * uy], a1 = [ax + sgnV * lv / 2 * ux, ay + sgnV * lv / 2 * uy];
+    out.push(["line", [a0, a1], SC.accent, 3, false]);
+    const ang = Math.atan2(a1[1] - a0[1], a1[0] - a0[0]);
+    out.push(["poly", [a1, [a1[0] - 13 * Math.cos(ang - 0.4), a1[1] - 13 * Math.sin(ang - 0.4)], [a1[0] - 13 * Math.cos(ang + 0.4), a1[1] - 13 * Math.sin(ang + 0.4)]], SC.accent, null, 0]);
+  }
+  // overlay
+  T([W - 14, 18 * fb], `t = ${s.t.toFixed(2)} s`, SC.text, 13, "right", true);
+  T([W - 14, 38 * fb], `load ${mLoad.toFixed(1)} kg · β = ${(beta * 180 / Math.PI).toFixed(1)}°`, SC.text2, 11, "right", false);
+  const banner = (text, bg, fg) => {
+    const fs = 13 * fb, bw = text.length * fs * 0.6 + 30;
+    out.push(["rrect", [W / 2 - bw / 2, 8, bw, fs + 17], 6, bg, null, 0]);
+    T([W / 2, 8 + (fs + 17) / 2], text, fg, 13, "center", true);
+  };
+  if (s.estop > 0.5) banner(`EMERGENCY STOP · braking: ${p.drive.braking_mode}`, [SC.crit, 0.92], "#ffffff");
+  else if (s.direction === 0 && Math.abs(s.i) > 1e-3) banner("STANDSTILL · held by static friction", [SC.warn, 0.92], "#0b0b0b");
+  return out;
+}
+
+function drawPrims(ctx, prims) {
+  for (const pr of prims) {
+    const k = pr[0];
+    if (k === "poly" || k === "line") {
+      const pts = pr[1];
+      ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let j = 1; j < pts.length; j++) ctx.lineTo(pts[j][0], pts[j][1]);
+      if (k === "poly") {
+        ctx.closePath();
+        if (pr[2]) { ctx.fillStyle = rgba(pr[2]); ctx.fill(); }
+        if (pr[3] && pr[4] > 0) { ctx.strokeStyle = rgba(pr[3]); ctx.lineWidth = pr[4]; ctx.stroke(); }
+      } else {
+        ctx.strokeStyle = rgba(pr[2]); ctx.lineWidth = pr[3]; ctx.lineCap = "round"; ctx.lineJoin = "round";
+        ctx.setLineDash(pr[4] ? [6, 4] : []); ctx.stroke(); ctx.setLineDash([]);
+      }
+    } else if (k === "circle") {
+      ctx.beginPath(); ctx.arc(pr[1][0], pr[1][1], pr[2], 0, 2 * Math.PI);
+      if (pr[3]) { ctx.fillStyle = rgba(pr[3]); ctx.fill(); }
+      if (pr[4] && pr[5] > 0) { ctx.strokeStyle = rgba(pr[4]); ctx.lineWidth = pr[5]; ctx.stroke(); }
+    } else if (k === "rrect") {
+      const [x, y, w, h] = pr[1], rad = Math.min(pr[2], w / 2, h / 2);
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, w, h, rad); else ctx.rect(x, y, w, h);
+      if (pr[3]) { ctx.fillStyle = rgba(pr[3]); ctx.fill(); }
+      if (pr[4] && pr[5] > 0) { ctx.strokeStyle = rgba(pr[4]); ctx.lineWidth = pr[5]; ctx.stroke(); }
+    } else if (k === "text") {
+      ctx.font = `${pr[6] ? "600 " : ""}${pr[4].toFixed(1)}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+      ctx.fillStyle = rgba(pr[3]); ctx.textAlign = pr[5]; ctx.textBaseline = "middle";
+      ctx.fillText(pr[2], pr[1][0], pr[1][1]);
+    }
+  }
+}
+
+</script>
+<script>
+"use strict";
+/* =====================================================================
+ * REPORT — engineering analysis with equations & substitutions,
+ * theory-vs-simulation comparison and in-browser self-checks
+ * (ports of analysis.EngineeringAnalysis, compare_with_simulation and
+ * a subset of validation.py).
+ * ===================================================================== */
+function fmtNum(x) {
+  if (x === null || x === undefined || Number.isNaN(x)) return "—";
+  if (!Number.isFinite(x)) return x > 0 ? "∞" : "−∞";
+  const a = Math.abs(x);
+  if (a === 0) return "0";
+  if (a < 1e-3 || a >= 1e6) return x.toExponential(3);
+  return (+x.toPrecision(5)).toString();
+}
+const g4 = (x) => (+(+x).toPrecision(4)).toString();
+
+function analysisSections(p, op, hours) {
+  const m = p.motor, g = p.gearbox, c = p.conveyor, N = g.ratio, eta = g.efficiency, Rp = c.pulley_radius;
+  const inert = inertias(p, op.m), k = loadCoeffs(p, op, true), ss = steadyState(p, op), S = [];
+  const sec = (title, note = "") => { const s = { title, items: [], note }; S.push(s); return s; };
+  const add = (s, label, sym, val, unit, eq = "", sub = "") => s.items.push({ label, sym, val, unit, eq, sub });
+
+  let s = sec("1. Equivalent drivetrain model (referred to the motor shaft)");
+  add(s, "Idler inertia referred to pulley", "J_roll", inert.J_roll, "kg·m²", "J_roll = n_r·J_r·(Rp/r_r)²", `= ${c.n_rollers}·${g4(c.J_roller)}·(${g4(Rp)}/${g4(c.roller_radius)})²`);
+  add(s, "Driven inertia at pulley shaft", "J_L", inert.J_L, "kg·m²", "J_L = J_dp + J_tp + J_roll + (m_belt + m)·Rp²", `= ${g4(c.J_drive_pulley)} + ${g4(c.J_driven_pulley)} + ${g4(inert.J_roll)} + (${g4(c.belt_mass)} + ${g4(op.m)})·${g4(Rp)}²`);
+  add(s, "Equivalent inertia (motoring)", "J_eq", inert.J_eq_mot, "kg·m²", "J_eq = J_m + J_g + J_L/(η·N²)", `= ${g4(m.J)} + ${g4(g.J_input)} + ${g4(inert.J_L)}/(${g4(eta)}·${g4(N)}²)`);
+  add(s, "Load share of J_eq", "—", inert.J_L / (eta * N * N) / inert.J_eq_mot * 100, "%");
+  add(s, "Normal force on slider bed", "N_bed", k.N_bed, "N", "N_bed = g·cos β·(m + f_c·m_belt)", `= 9.807·cos(${g4(op.incline_deg)}°)·(${g4(op.m)} + ${g4(c.carrying_fraction)}·${g4(c.belt_mass)})`);
+  add(s, "Coulomb resistance", "F_c", k.F_c, "N", "F_c = μ·N_bed + F_s", `= ${g4(op.mu)}·${g4(k.N_bed)} + ${g4(op.F_s)}`);
+  add(s, "Gravity (lift) resistance", "F_g", k.F_g, "N", "F_g = m·g·sin β", `= ${g4(op.m)}·9.807·sin(${g4(op.incline_deg)}°)`);
+  add(s, "Material line density", "λ", k.lam, "kg/m", "λ = m/L", `= ${g4(op.m)}/${g4(c.length)}`);
+  add(s, "Load-torque coefficient a0", "a0", k.a0, "N·m", "a0 = Rp·(F_g + F_c)/(η·N)", `= ${g4(Rp)}·(${g4(k.F_g)} + ${g4(k.F_c)})/(${g4(eta)}·${g4(N)})`);
+  add(s, "Load-torque coefficient a1", "a1", k.a1, "N·m·s/rad", "a1 = (c_v·Rp² + B_p)/(η·N²)", `= (${g4(op.c_v)}·${g4(Rp)}² + ${g4(c.B_pulley)})/(${g4(eta)}·${g4(N)}²)`);
+  add(s, "Load-torque coefficient a2", "a2", k.a2, "N·m·s²/rad²", "a2 = λ·Rp³/(η·N³)", `= ${g4(k.lam)}·${g4(Rp)}³/(${g4(eta)}·${g4(N)}³)`);
+
+  s = sec("2. Starting torque and break-away", "With a direct-on-line start the inductance limits di/dt, so the real current peak stays below I_st; the soft-starter reduces it further.");
+  const Tst = m.Kt * op.V / m.R, Tbk = k.a0;
+  add(s, "Starting (stall) current", "I_st", op.V / m.R, "A", "I_st = V/R", `= ${g4(op.V)}/${g4(m.R)}`);
+  add(s, "Starting (stall) torque", "T_st", Tst, "N·m", "T_st = Kt·V/R", `= ${g4(m.Kt)}·${g4(op.V)}/${g4(m.R)}`);
+  add(s, "Break-away torque required", "T_bk", Tbk, "N·m", "T_bk = a0 = Rp·(F_g + F_c)/(η·N)");
+  add(s, "Break-away current", "I_bk", Tbk / m.Kt, "A", "I_bk = T_bk/Kt");
+  add(s, "Break-away voltage (slow ramp)", "V_bk", m.R * Tbk / m.Kt, "V", "V_bk = R·I_bk");
+  add(s, "Starting torque margin", "T_st/T_bk", Tbk > 0 ? Tst / Tbk : Infinity, "–");
+  add(s, "Initial acceleration (i = I_st)", "α_0", (Tst - Tbk) / inert.J_eq_mot, "rad/s²", "α_0 = (T_st − T_bk)/J_eq");
+
+  s = sec("3. Steady-state operating point");
+  if (ss.stalled) { s.note = "The motor cannot break away at this voltage: stall (ω = 0, i = V/R)."; add(s, "Stall current", "i", ss.i, "A", "i = V/R"); }
+  else {
+    const w = ss.omega, B_ = m.B + ss.a1 + m.Kt * m.Ke / m.R, C_ = ss.a0 - m.Kt * op.V / m.R;
+    add(s, "Steady motor speed", "ω_ss", w, "rad/s", "a2·ω² + (B_m + a1 + Kt·Ke/R)·ω + (a0 − Kt·V/R) = 0", `${g4(ss.a2)}·ω² + ${g4(B_)}·ω + (${g4(C_)}) = 0`);
+    add(s, "Steady motor speed", "n_ss", ss.rpm, "rpm", "n = 30·ω/π");
+    add(s, "Belt speed", "v_ss", ss.v, "m/s", "v = Rp·ω/N", `= ${g4(Rp)}·${g4(w)}/${g4(N)}`);
+    add(s, "Load torque (motor shaft)", "T_load", ss.T_load, "N·m", "T_load = a0 + a1·ω + a2·ω²");
+    add(s, "Electromagnetic torque", "T_e", ss.T_e, "N·m", "T_e = B_m·ω + T_load");
+    add(s, "Armature current", "i_ss", ss.i, "A", "i = T_e/Kt");
+    add(s, "Back-EMF", "E", m.Ke * w, "V", "E = Ke·ω (check V = R·i + E)", `${g4(m.R)}·${g4(ss.i)} + ${g4(m.Ke * w)} = ${g4(m.R * ss.i + m.Ke * w)} V`);
+    add(s, "Pulley torque", "T_out", ss.T_out, "N·m", "T_out = η·N·T_load");
+    add(s, "Belt pull", "F", ss.F_res, "N", "F = F_g + F_c + c_v·v + λ·v²");
+    add(s, "Current / rated current", "i/I_n", ss.i / m.I_rated * 100, "%");
+  }
+  s = sec("4. Power flow and efficiencies (steady state)");
+  if (!ss.stalled) {
+    add(s, "Electrical input power", "P_elec", ss.P_elec, "W", "P_elec = V·i");
+    add(s, "Copper losses", "P_cu", ss.P_cu, "W", "P_cu = R·i²");
+    add(s, "Motor friction losses", "P_Bm", m.B * ss.omega ** 2, "W", "P_Bm = B_m·ω²");
+    add(s, "Motor shaft power", "P_shaft", ss.P_shaft, "W", "P_shaft = T_load·ω");
+    add(s, "Gearbox loss", "P_gear", (1 - eta) * ss.P_shaft, "W", "P_gear = (1 − η)·P_shaft");
+    add(s, "Mechanical output power (pulley shaft)", "P_mech", ss.P_mech, "W", "P_mech = η·P_shaft");
+    add(s, "Power spent on belt & material", "P_conv", ss.P_conv, "W", "P_conv = F·v");
+    add(s, "Motor efficiency", "η_motor", ss.eta_motor * 100, "%", "P_shaft/P_elec");
+    add(s, "Mechanical transmission efficiency", "η_trans", ss.eta_trans * 100, "%", "P_conv/P_shaft");
+    add(s, "Overall system efficiency", "η_total", ss.eta_total * 100, "%", "P_conv/P_elec");
+  }
+  let dyn = null;
+  s = sec("5. Dynamic behaviour (linearised about the operating point)");
+  if (!ss.stalled) {
+    dyn = dynamics(p, op, ss);
+    add(s, "Electrical time constant", "τ_e", dyn.tau_e, "s", "τ_e = L/R");
+    add(s, "Linearised damping", "B'", dyn.B_lin, "N·m·s/rad", "B' = B_m + a1 + 2·a2·ω_ss");
+    add(s, "Mechanical time constant", "τ_m", dyn.tau_m, "s", "τ_m = J_eq·R/(Kt·Ke + R·B')");
+    add(s, "Natural frequency", "ω_n", dyn.wn, "rad/s", "L·J·s² + (R·J + L·B')·s + (R·B' + Kt·Ke) = 0");
+    add(s, "Damping ratio", "ζ", dyn.zeta, "–", "ζ = (R·J + L·B')/(2·√(L·J·(R·B' + Kt·Ke)))");
+    dyn.poles.forEach((q, j) => add(s, `Pole ${j + 1}`, `s${j + 1}`, q.re, "1/s", "", q.im ? `${g4(q.re)} ${q.im > 0 ? "+" : "−"} ${g4(Math.abs(q.im))}j` : ""));
+    add(s, "Settling time (2 %)", "t_s", dyn.t_settle, "s", "t_s ≈ 4/|Re(s_slow)|");
+  }
+  s = sec("6. Maximum conveyor capacity (rated voltage, rated current)");
+  const mMax = maxLoadMass(p), mStall = stallLoadMass(p);
+  add(s, "Max. mass on belt (i = I_n)", "m_max", mMax, "kg", "i_ss(V_n, m) = I_n (bisection)");
+  if (Number.isFinite(mMax)) {
+    const sm = steadyState(p, { ...op, V: m.V_rated, m: mMax });
+    if (!sm.stalled) {
+      const q = mMax / c.length * sm.v;
+      add(s, "Belt speed at m_max", "v", sm.v, "m/s");
+      add(s, "Max. line load", "λ_max", mMax / c.length, "kg/m", "λ = m_max/L");
+      add(s, "Max. mass flow", "Q_max", q, "kg/s", "Q = λ·v");
+      add(s, "Max. mass flow", "Q_max", q * 3.6, "t/h", "Q[t/h] = 3.6·Q[kg/s]");
+      add(s, "Electrical power at capacity", "P", sm.P_elec, "W");
+    }
+  }
+  add(s, "Break-away limit (stall at V_n)", "m_stall", mStall, "kg", "Kt·V_n/R = Rp·(F_g + F_c)(m)/(η·N)");
+  s = sec(`7. Energy over an operating period of ${hours} h (steady state)`);
+  if (!ss.stalled) {
+    const Tsec = hours * 3600, E = ss.P_elec * Tsec, flow = op.m / c.length * ss.v;
+    add(s, "Electrical energy", "E", E / 3.6e6, "kWh", "E = P_elec·T", `= ${g4(ss.P_elec)} W · ${Tsec} s`);
+    add(s, "Copper-loss energy", "E_cu", ss.P_cu * Tsec / 3.6e6, "kWh");
+    add(s, "Useful energy (belt & material)", "E_conv", ss.P_conv * Tsec / 3.6e6, "kWh");
+    add(s, "Material conveyed", "M", flow * Tsec / 1000, "t", "M = λ·v·T");
+    if (flow > 0) add(s, "Specific energy", "e", E / 3.6e6 / (flow * Tsec / 1000), "kWh/t");
+  }
+  s = sec("8. Emergency-stop analysis (from the steady state)", "a0' adds the brake torque, b' adds Kt·Ke/(R+R_b) for dynamic braking (inductance neglected).");
+  let br = null;
+  if (!ss.stalled) {
+    br = brakingAnalysis(p, op, ss);
+    for (const [mode, r] of Object.entries(br)) {
+      add(s, `Stop time – ${mode}`, "t_stop", r.t_stop, "s", "J·dω/dt = −(a0' + b'·ω + a2·ω²) (closed form)", `J=${g4(r.J)}, a0'=${g4(r.a0)}, b'=${g4(r.b)}, gear ${r.motoring ? "motoring" : "generating"}`);
+      add(s, `Stop distance – ${mode}`, "x_stop", r.x_stop, "m");
+    }
+    add(s, "Peak braking current (dynamic)", "i_br", br.dynamic.i_peak, "A", "i = −Ke·ω0/(R + R_b)");
+  }
+  return { sections: S, ss, dyn, br, k };
+}
+
+function sectionsHTML(sections) {
+  const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  return sections.map((s) => `<h3>${esc(s.title)}</h3><div class="tscroll"><table class="calc"><thead><tr><th>Quantity</th><th>Symbol</th><th class="num">Value</th><th>Unit</th><th>Equation &amp; substitution</th></tr></thead><tbody>` +
+    s.items.map((it) => `<tr><td>${esc(it.label)}</td><td>${esc(it.sym)}</td><td class="num">${fmtNum(it.val)}</td><td>${esc(it.unit)}</td><td class="eq">${esc(it.eq)}${it.sub ? `<br><span class="sub">${esc(it.sub)}</span>` : ""}</td></tr>`).join("") +
+    `</tbody></table></div>` + (s.note ? `<p class="note">${esc(s.note)}</p>` : "")).join("");
+}
+
+function crossingTime(t, y, level) {
+  let k = 0;
+  while (k < y.length && y[k] < level) k++;
+  if (k === 0) return y[0] >= level ? t[0] : NaN;
+  if (k === y.length) return NaN;
+  return t[k - 1] + (level - y[k - 1]) * (t[k] - t[k - 1]) / (y[k] - y[k - 1]);
+}
+
+function compareWithSimulation(p, op) {
+  const A = analysisSections(p, op, 8), ss = A.ss, rows = [];
+  if (ss.stalled) return rows;
+  const row = (q, unit, th, sim, note = "") => rows.push({ q, unit, th, sim, err: th && Number.isFinite(th) ? (sim - th) / th * 100 : NaN, note });
+  const q = clone(p);
+  q.sim.log_interval = 1e-3; q.drive.ramp_rate = 0; q.drive.supply_voltage = op.V; q.load.load_mass = op.m;
+  q.conveyor.friction_coeff = op.mu; q.conveyor.belt_resistance = op.c_v; q.conveyor.secondary_resistance = op.F_s; q.conveyor.incline_deg = op.incline_deg;
+  q.sim.history_capacity = 40000;
+  const eng = new Engine(q); eng.start(); eng.advance(Math.max(3, 3 * A.dyn.t_settle));
+  const a = eng.history.arrays(["t", "omega_m", "i"]), sn = eng.snapshot();
+  row("Steady motor speed", "rpm", ss.rpm, sn.rpm); row("Belt speed", "m/s", ss.v, sn.v);
+  row("Armature current", "A", ss.i, sn.i); row("Electromagnetic torque", "N·m", ss.T_e, sn.T_e);
+  row("Load torque (motor shaft)", "N·m", ss.T_load, sn.T_load); row("Electrical power", "W", ss.P_elec, sn.P_elec);
+  row("Mechanical output power", "W", ss.P_mech, sn.P_mech); row("Overall efficiency", "%", ss.eta_total * 100, sn.F_res * sn.v / sn.P_elec * 100);
+  const w = a.omega_m, t95s = crossingTime(a.t, w, 0.95 * w[w.length - 1]);
+  const Ibk = A.k.a0 / p.motor.Kt, tauE = p.motor.L / p.motor.R;
+  const tbk = Ibk * p.motor.R < op.V ? -tauE * Math.log(1 - Ibk * p.motor.R / op.V) : NaN;
+  const tg = []; for (let j = 0; j <= 20000; j++) tg.push(j * 10 * A.dyn.t_settle / 20000);
+  const X = linearResponse(p, op, ss, A.dyn, [Ibk, 0], tg);
+  const wl = X.map((x) => x[1]), il = X.map((x) => x[0]);
+  row("DOL time to 95 % speed", "s", tbk + crossingTime(tg, wl, 0.95 * wl[wl.length - 1]), t95s, "linear 2nd-order model, a2 neglected");
+  row("DOL peak current", "A", Math.max(...il), Math.max(...a.i), "linear 2nd-order model, a2 neglected");
+  const mode = p.drive.braking_mode;
+  eng.triggerEstop(); const t0 = eng.t; eng.advance(Math.max(3 * A.br[mode].t_stop, 1));
+  row(`Stop time (${mode})`, "s", A.br[mode].t_stop, eng.lastEventTime("standstill", t0) - t0,
+    mode.startsWith("dynamic") ? "inductance neglected" : "diode current decay neglected");
+  return rows;
+}
+
+/* ------------------------------------------------- self-checks (V&V) */
+function runSelfChecks(p0) {
+  const res = [], P = (key, name, ok, summary) => res.push({ key, name, ok, summary });
+  const base = clone(p0);
+  // V1 steady state
+  { const q = clone(base); q.drive.ramp_rate = 0; const e = new Engine(q).run(6), sn = e.snapshot(), ss = steadyState(q, opFromParams(q));
+    const errs = [Math.abs(sn.omega_m - ss.omega) / ss.omega, Math.abs(sn.i - ss.i) / ss.i, Math.abs(sn.P_elec - ss.P_elec) / ss.P_elec];
+    const worst = Math.max(...errs); P("V1", "Steady state vs analytical solution", worst < 1e-6, `worst relative deviation ${worst.toExponential(1)}`); }
+  // V2/V3 linear start-up and convergence order
+  const lin = clone(base); lin.load.include_feed_thrust = false; lin.drive.ramp_rate = 0; lin.drive.supply_voltage = lin.motor.V_rated;
+  const opL = opFromParams(lin), ssL = steadyState(lin, opL);
+  if (!ssL.stalled) {
+    const dynL = dynamics(lin, opL, ssL), m = lin.motor, Ibk = ssL.a0 / m.Kt, tauE = m.L / m.R;
+    const tbk = -tauE * Math.log(1 - Ibk * m.R / opL.V);
+    const exact = (t) => { const out = []; const after = []; t.forEach((tt) => { if (tt >= tbk) after.push(tt - tbk); });
+      const X = linearResponse(lin, opL, ssL, dynL, [Ibk, 0], after); let j = 0;
+      return t.map((tt) => tt < tbk ? [opL.V / m.R * (1 - Math.exp(-tt / tauE)), 0] : X[j++]); };
+    const errAt = (h) => { const q = clone(lin); q.sim.dt = h; q.sim.log_interval = Math.max(2e-3, h); q.sim.history_capacity = 2000;
+      const e = new Engine(q).run(0.5), a = e.history.arrays(["t", "omega_m"]), ex = exact(Array.from(a.t));
+      let mx = 0; for (let k = 0; k < ex.length; k++) mx = Math.max(mx, Math.abs(a.omega_m[k] - ex[k][1])); return [mx, e]; };
+    const [e0, eng0] = errAt(0);
+    const tb = eng0.lastEventTime("break-away");
+    P("V2", "Start-up vs exact linear solution", e0 < 1e-4 * ssL.omega && Math.abs(tb - tbk) < 1e-8,
+      `max |Δω| = ${e0.toExponential(1)} rad/s at h = ${(eng0.h * 1e3).toFixed(3)} ms; break-away instant error ${Math.abs(tb - tbk).toExponential(1)} s`);
+    const hs = [2e-3, 1e-3, 5e-4, 2.5e-4], errs = hs.map((h) => errAt(h)[0]);
+    const orders = errs.slice(1).map((e, j) => Math.log2(errs[j] / e)).sort((a, b) => a - b);
+    const order = orders[Math.floor(orders.length / 2)];
+    P("V3", "RK4 convergence order (step halving)", order > 3.6 && order < 4.4,
+      `observed order ${order.toFixed(2)} (theory 4); errors ${errs.map((e) => e.toExponential(1)).join(" → ")} rad/s`);
+  }
+  // V4 power balance + gear losses >= 0
+  { const q = clone(base); q.drive.ramp_rate = 0; const e = new Engine(q).run(6), d = e.snapshot();
+    const Pout = d.P_cu + d.P_Bm + d.P_gear + d.P_res + d.F_gravity * d.v + (d.q_in - 0.5 * d.mdot) * d.v ** 2;
+    const bal = Math.abs(d.P_elec - Pout) / d.P_elec;
+    let minLoss = Infinity;
+    for (const key of Object.keys(SCENARIOS)) { const sc = SCENARIOS[key](q), e2 = new Engine(q, sc).run(sc.duration), a = e2.history.arrays(["P_shaft", "P_mech"]);
+      for (let k = 0; k < a.P_shaft.length; k++) minLoss = Math.min(minLoss, a.P_shaft[k] - a.P_mech[k]); }
+    P("V4", "Power consistency & non-negative gear loss", bal < 1e-6 && minLoss > -1e-9, `balance error ${bal.toExponential(1)}; min gear loss over all scenarios ${minLoss.toExponential(1)} W`); }
+  // V6 energy conservation
+  { let worst = 0, n = 0;
+    for (const key of Object.keys(SCENARIOS)) for (const bm of (key === "estop" ? BRAKING_MODES : ["dynamic"])) {
+      const q = clone(base); q.drive.braking_mode = bm; const sc = SCENARIOS[key](q), e = new Engine(q, sc).run(sc.duration);
+      worst = Math.max(worst, Math.abs(e.energyLedger().relative_residual)); n++; }
+    P("V6", "Energy conservation (ledger residual)", worst < 1e-5, `worst relative residual ${worst.toExponential(1)} over ${n} runs`); }
+  // V7 emergency stop
+  { const parts = []; let worst = 0;
+    for (const bm of BRAKING_MODES) { const q = clone(base); q.drive.braking_mode = bm; const sc = SCENARIOS.estop(q), e = new Engine(q, sc).run(sc.duration);
+      const tSim = e.lastEventTime("standstill", 8) - 8;
+      const op = { V: q.motor.V_rated, m: 80, mu: q.conveyor.friction_coeff, c_v: q.conveyor.belt_resistance, F_s: q.conveyor.secondary_resistance, incline_deg: q.conveyor.incline_deg };
+      const tTh = brakingAnalysis(q, op)[bm].t_stop, err = (tSim - tTh) / tTh; worst = Math.max(worst, Math.abs(err));
+      parts.push(`${bm} ${(tSim * 1e3).toFixed(1)} vs ${(tTh * 1e3).toFixed(1)} ms`); }
+    P("V7", "Emergency-stop times vs closed form", worst < 0.02, `worst deviation ${(worst * 100).toFixed(2)} % — ${parts.join("; ")}`); }
+  return res;
+}
+
+</script>
+<script>
+"use strict";
+/* =====================================================================
+ * UI — dashboard wiring. Every displayed value is read from the Engine.
+ * ===================================================================== */
+// [group, attr, label, unit, scale(SI→shown), min, max, step, decimals, live, tooltip]
+const PARAM_SPECS = {
+  "Operating conditions": [
+    ["drive", "supply_voltage", "Supply voltage", "V", 1, 0, 150, 0.5, 1, true, "Armature voltage commanded to the drive"],
+    ["drive", "ramp_rate", "Soft-start ramp", "V/s", 1, 0, 1000, 1, 1, true, "Slew-rate limit, 0 = direct steps"],
+    ["load", "load_mass", "Transported load", "kg", 1, 0, 2000, 1, 1, true, "Mass on the belt (set-point, reached through τ_f)"],
+    ["conveyor", "friction_coeff", "Friction coefficient μ", "–", 1, 0, 2, 0.01, 3, true, "Belt / slider-bed Coulomb friction"],
+    ["conveyor", "belt_resistance", "Belt resistance c_v", "N·s/m", 1, 0, 2000, 1, 1, true, "Speed-proportional resistance"],
+    ["conveyor", "secondary_resistance", "Secondary resistance F_s", "N", 1, 0, 5000, 1, 1, true, "Scrapers, skirts, seals"],
+    ["conveyor", "incline_deg", "Incline β", "°", 1, -30, 30, 0.5, 1, true, "Positive = load lifted"],
+  ],
+  "DC motor": [
+    ["motor", "R", "Armature resistance R", "Ω", 1, 0.01, 50, 0.01, 3, false],
+    ["motor", "L", "Armature inductance L", "mH", 1e-3, 0.05, 200, 0.05, 2, false],
+    ["motor", "Kt", "Torque constant Kt", "N·m/A", 1, 0.005, 5, 0.001, 4, false],
+    ["motor", "Ke", "Back-EMF constant Ke", "V·s/rad", 1, 0.005, 5, 0.001, 4, false],
+    ["motor", "J", "Rotor inertia J_m", "kg·cm²", 1e-4, 0.01, 5000, 0.1, 2, false],
+    ["motor", "B", "Viscous friction B_m", "mN·m·s/rad", 1e-3, 0, 100, 0.01, 3, false],
+    ["motor", "V_rated", "Rated voltage", "V", 1, 1, 1000, 1, 1, false],
+    ["motor", "I_rated", "Rated current", "A", 1, 0.1, 1000, 0.1, 1, false],
+  ],
+  "Gearbox": [
+    ["gearbox", "ratio", "Reduction ratio N", "–", 1, 1, 500, 0.5, 2, false],
+    ["gearbox", "efficiency", "Efficiency η", "–", 1, 0.3, 1, 0.01, 3, false],
+    ["gearbox", "J_input", "Input inertia J_g", "kg·cm²", 1e-4, 0, 5000, 0.1, 2, false],
+  ],
+  "Belt, pulleys, idlers": [
+    ["conveyor", "pulley_radius", "Drive pulley radius Rp", "mm", 1e-3, 10, 1000, 1, 1, false],
+    ["conveyor", "length", "Centre distance L", "m", 1, 0.5, 200, 0.1, 2, false],
+    ["conveyor", "belt_mass", "Belt mass", "kg", 1, 0, 5000, 0.5, 1, false],
+    ["conveyor", "J_drive_pulley", "Drive pulley inertia", "kg·m²", 1, 0, 50, 0.001, 4, false],
+    ["conveyor", "J_driven_pulley", "Tail pulley inertia", "kg·m²", 1, 0, 50, 0.001, 4, false],
+    ["conveyor", "B_pulley", "Pulley bearing friction", "N·m·s/rad", 1, 0, 10, 0.001, 4, false],
+    ["conveyor", "n_rollers", "Number of idlers", "–", 1, 0, 200, 1, 0, false],
+    ["conveyor", "roller_radius", "Idler radius", "mm", 1e-3, 5, 300, 1, 1, false],
+    ["conveyor", "J_roller", "Idler inertia", "kg·cm²", 1e-4, 0, 5000, 0.5, 1, false],
+    ["conveyor", "carrying_fraction", "Belt weight on bed f_c", "–", 1, 0, 1, 0.05, 2, false],
+  ],
+  "Material feed": [
+    ["load", "feed_time_constant", "Feeder time constant τ_f", "s", 1, 0.02, 30, 0.05, 2, false],
+    ["load", "object_mass", "Mass per object (display)", "kg", 1, 0.1, 500, 0.5, 1, false],
+  ],
+  "Emergency-stop braking": [
+    ["drive", "R_brake", "Braking resistor R_b", "Ω", 1, 0.01, 100, 0.05, 2, true],
+    ["drive", "brake_torque", "Mechanical brake torque", "N·m", 1, 0, 100, 0.1, 2, true],
+    ["drive", "diode_drop", "Freewheel diode drop", "V", 1, 0, 5, 0.1, 2, false],
+  ],
+};
+const SLIDER_MAX = { supply_voltage: 120, load_mass: 400, friction_coeff: 1, incline_deg: 30 };
+const CHART_SPECS = [
+  ["omega_m", "Motor angular velocity", "rad/s", "#338ced", null],
+  ["v", "Belt linear velocity", "m/s", "#00a888", null],
+  ["i", "Motor current", "A", "#e76624", (p) => p.motor.I_rated],
+  ["T_e", "Electromagnetic torque", "N·m", "#9887ef", (p) => p.motor.Kt * p.motor.I_rated],
+  ["T_load", "Load torque (motor shaft)", "N·m", "#e24d8b", null],
+  ["P_elec", "Electrical power", "W", "#d28e05", null],
+  ["P_mech", "Mechanical output power", "W", "#0aac23", null],
+  ["E_Wh", "Energy consumption", "Wh", "#338ced", null],
+];
+const SPEEDS = [["0.1×", 0.1], ["0.25×", 0.25], ["0.5×", 0.5], ["1× real time", 1], ["2×", 2], ["5×", 5], ["10×", 10]];
+const WINDOWS = [["10 s", 10], ["20 s", 20], ["60 s", 60], ["all", null]];
+const $ = (id) => document.getElementById(id);
+
+let params = defaultParams();
+let eng = new Engine(params);
+let speed = 1, windowSec = 20, chartsDirty = true, sceneDirty = true, lastEventCount = -1;
+const inputs = {}, sliders = {};
+let chkKe, chkThrust, selBrake, msgEl;
+
+/* ------------------------------------------------------- parameter panel */
+function el(tag, attrs = {}, html = "") {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (html) e.innerHTML = html;
+  return e;
+}
+function shown(spec) {
+  const [g, a, , , scale, , , , dec] = spec;
+  const v = params[g][a] / scale;
+  return dec === 0 ? String(Math.round(v)) : String(+v.toFixed(dec));
+}
+function buildParamPanel() {
+  const panel = el("div", { id: "paramPanel" });
+  for (const [groupName, specs] of Object.entries(PARAM_SPECS)) {
+    const d = el("details", { class: "pg" });
+    if (groupName === "Operating conditions" || window.innerWidth >= 1180) d.open = true;
+    d.appendChild(el("summary", {}, groupName));
+    if (groupName === "Emergency-stop braking") {
+      const row = el("div", { class: "prow" });
+      row.appendChild(el("span", { class: "pl" }, 'Braking mode <span class="live">LIVE</span>'));
+      selBrake = el("select", { "aria-label": "Braking mode" });
+      selBrake.style.gridColumn = "2 / 4";
+      BRAKING_MODES.forEach((m) => selBrake.appendChild(el("option", { value: m }, m)));
+      selBrake.value = params.drive.braking_mode;
+      selBrake.addEventListener("change", () => {
+        params.drive.braking_mode = selBrake.value;
+        eng.setOperating("braking_mode", selBrake.value);
+        refreshAnalysisSoon(); sceneDirty = true;
+      });
+      row.appendChild(selBrake);
+      d.appendChild(row);
+    }
+    for (const spec of specs) {
+      const [g, a, label, unit, scale, lo, hi, step, dec, live, tip] = spec;
+      const row = el("div", { class: "prow", title: tip || "" });
+      row.appendChild(el("span", { class: "pl" }, label + (live ? ' <span class="live">LIVE</span>' : "")));
+      const inp = el("input", { type: "number", min: lo, max: hi, step, inputmode: "decimal", "aria-label": label });
+      inp.value = shown(spec);
+      inp.addEventListener("change", () => onParam(spec, inp.value));
+      inputs[g + "." + a] = inp;
+      row.appendChild(inp);
+      row.appendChild(el("span", { class: "pu" }, unit));
+      if (a in SLIDER_MAX) {
+        const k = 10 ** dec;
+        const sl = el("input", { type: "range", min: Math.round(lo * k), max: Math.round(Math.min(hi, SLIDER_MAX[a]) * k), step: 1, "aria-label": label });
+        sl.value = Math.round(params[g][a] / scale * k);
+        sl.addEventListener("input", () => { inp.value = String(sl.value / k); onParam(spec, inp.value); });
+        sliders[g + "." + a] = sl;
+        row.appendChild(sl);
+      }
+      d.appendChild(row);
+    }
+    if (groupName === "DC motor") {
+      const lab = el("label", { class: "pchk" });
+      chkKe = el("input", { type: "checkbox" });
+      chkKe.checked = Math.abs(params.motor.Ke - params.motor.Kt) < 1e-12;
+      chkKe.addEventListener("change", () => {
+        if (chkKe.checked && params.motor.Ke !== params.motor.Kt) { params.motor.Ke = params.motor.Kt; inputs["motor.Ke"].value = shown(PARAM_SPECS["DC motor"][3]); applyMachine(); }
+        syncControls();
+      });
+      lab.appendChild(chkKe); lab.appendChild(document.createTextNode("Ke = Kt (ideal SI machine)"));
+      d.appendChild(lab);
+    }
+    if (groupName === "Material feed") {
+      const lab = el("label", { class: "pchk" });
+      chkThrust = el("input", { type: "checkbox" });
+      chkThrust.checked = params.load.include_feed_thrust;
+      chkThrust.addEventListener("change", () => { params.load.include_feed_thrust = chkThrust.checked; applyMachine(); refreshAnalysisSoon(); });
+      lab.appendChild(chkThrust); lab.appendChild(document.createTextNode("Include feed thrust (q_in·v)"));
+      d.appendChild(lab);
+    }
+    panel.appendChild(d);
+  }
+  const d = el("details", { class: "pg", open: "" });
+  d.appendChild(el("summary", {}, "Data & files"));
+  const b = el("div", { class: "pbtns" });
+  const mk = (txt, fn) => { const x = el("button", {}, txt); x.addEventListener("click", fn); b.appendChild(x); };
+  mk("Export CSV", exportCSV); mk("Save parameters", saveParams); mk("Load parameters", () => $("fileParams").click()); mk("Restore defaults", restoreDefaults);
+  d.appendChild(b);
+  panel.appendChild(d);
+  msgEl = el("div", { class: "msg" });
+  panel.insertBefore(msgEl, panel.firstChild);
+  return panel;
+}
+function setMsg(t) { msgEl.textContent = t || ""; if (t) setTimeout(() => { if (msgEl.textContent === t) msgEl.textContent = ""; }, 6000); }
+
+function onParam(spec, text) {
+  const [g, a, , , scale, , , , dec, live] = spec;
+  let val = parseFloat(String(text).replace(",", "."));
+  if (!Number.isFinite(val)) { inputs[g + "." + a].value = shown(spec); return; }
+  val = dec === 0 ? Math.round(val) : val * scale;
+  const trial = clone(params);
+  trial[g][a] = val;
+  if (g === "motor" && a === "Kt" && chkKe.checked) trial.motor.Ke = val;
+  const err = validateParams(trial);
+  if (err.length) { setMsg("Invalid: " + err.join("; ")); inputs[g + "." + a].value = shown(spec); return; }
+  params = trial;
+  if (g === "motor" && a === "Kt" && chkKe.checked) inputs["motor.Ke"].value = shown(PARAM_SPECS["DC motor"][3]);
+  const sl = sliders[g + "." + a];
+  if (sl) sl.value = Math.round(params[g][a] / scale * 10 ** dec);
+  if (eng.state === "idle" || eng.state === "stopped") applyMachine();
+  else if (live && a in LIVE_INPUTS) eng.setOperating(a, val);
+  refreshAnalysisSoon(); sceneDirty = true;
+}
+function applyMachine() {
+  if (eng.state === "idle") { eng.setParams(params); chartsDirty = sceneDirty = true; }
+  else if (eng.state === "stopped") { eng.params = clone(params); setMsg("Stored – the new parameters apply at the next Reset."); }
+}
+function loadWidgetsFromParams() {
+  for (const specs of Object.values(PARAM_SPECS)) for (const spec of specs) {
+    const key = spec[0] + "." + spec[1];
+    inputs[key].value = shown(spec);
+    if (sliders[key]) sliders[key].value = Math.round(params[spec[0]][spec[1]] / spec[4] * 10 ** spec[8]);
+  }
+  selBrake.value = params.drive.braking_mode;
+  chkThrust.checked = params.load.include_feed_thrust;
+  chkKe.checked = Math.abs(params.motor.Ke - params.motor.Kt) < 1e-12;
+}
+function reflectScenarioInputs() {
+  const driven = eng.drivenInputs();
+  if (!driven.size) return;
+  const inp = eng.inputsAt(eng.t);
+  for (const name of driven) {
+    if (name === "estop") continue;
+    const g = LIVE_INPUTS[name][0], key = g + "." + name, box = inputs[key];
+    if (box) {
+      const spec = Object.values(PARAM_SPECS).flat().find((s) => s[0] === g && s[1] === name);
+      box.value = String(+inp[name].toFixed(spec[8]));
+      if (sliders[key]) sliders[key].value = Math.round(inp[name] * 10 ** spec[8]);
+    }
+  }
+}
+
+/* -------------------------------------------------------------- controls */
+function syncControls() {
+  const st = eng.state;
+  $("bStart").disabled = !(st === "idle" || st === "stopped");
+  $("bPause").disabled = st !== "running";
+  $("bResume").disabled = !(st === "paused" && !eng.scenarioFinished);
+  $("bStop").disabled = !(st === "running" || st === "paused");
+  const badge = $("stateBadge");
+  badge.textContent = st.toUpperCase() + (eng.scenarioFinished ? " · END" : "");
+  badge.className = "badge " + st;
+  const est = eng.estopActive;
+  $("bEstop").textContent = est ? "RE-ARM E-STOP" : "EMERGENCY STOP";
+  $("bEstop").classList.toggle("active", est);
+  const design = st === "idle" || st === "stopped", driven = eng.drivenInputs();
+  for (const specs of Object.values(PARAM_SPECS)) for (const [g, a, , , , , , , , live] of specs) {
+    let en = (live || design) && !driven.has(a);
+    if (a === "Ke" && chkKe.checked) en = false;
+    inputs[g + "." + a].disabled = !en;
+    if (sliders[g + "." + a]) sliders[g + "." + a].disabled = !en;
+  }
+  chkKe.disabled = !design; chkThrust.disabled = !design;
+}
+function onStart() { if (eng.state === "stopped") onReset(); eng.start(); syncControls(); }
+function onPause() { eng.pause(); syncControls(); }
+function onResume() { eng.resume(); syncControls(); }
+function onStop() { eng.stop(); syncControls(); setInfoNote("Stopped – data kept for inspection. Reset to start again."); }
+function onReset() {
+  eng.params = clone(params); eng.reset(); lastEventCount = -1;
+  chartsDirty = sceneDirty = true; syncControls();
+}
+function onEstop() { if (eng.estopActive) eng.releaseEstop(); else eng.triggerEstop(); syncControls(); sceneDirty = true; }
+function togglePause() { if (eng.state === "running") onPause(); else if (eng.state === "paused") onResume(); }
+function setInfoNote(t) { $("scenarioInfo").innerHTML = t; }
+function onRunScenario() {
+  const key = $("selScenario").value;
+  eng.params = clone(params);
+  if (!key) {
+    eng.loadScenario(null);
+    setInfoNote("Manual operation – set the operating conditions under <b>Parameters</b> and press Start, or load a scenario.");
+  } else {
+    const sc = SCENARIOS[key](params);
+    eng.loadScenario(sc); eng.start();
+    setInfoNote(`<b>${sc.name}</b> (${sc.duration} s) – ${sc.description}<br><i>Observe:</i> ${sc.observe}`);
+  }
+  lastEventCount = -1; chartsDirty = sceneDirty = true; syncControls();
+}
+
+/* --------------------------------------------------------------- tiles */
+const TILE_SPECS = [["rpm", "Motor speed", "rpm"], ["v", "Conveyor speed", "m/s"], ["i", "Motor current", "A"],
+  ["T_e", "Motor torque", "N·m"], ["T_load", "Load torque", "N·m"], ["P_elec", "Electrical power", "W"],
+  ["P_mech", "Mechanical power", "W"], ["E_Wh", "Energy consumed", "Wh"], ["m_load", "Transported mass", "kg"],
+  ["eta", "Overall efficiency", "%"], ["V_terminal", "Armature voltage", "V"], ["mode", "Drive state", ""]];
+const tileEls = {};
+function buildTiles() {
+  const host = $("tiles");
+  for (const [k, t, u] of TILE_SPECS) {
+    const d = el("div", { class: "tile" + (k === "mode" ? " mode" : "") }, `<div class="tt">${t}${u ? " [" + u + "]" : ""}</div><div class="tv">—</div>`);
+    host.appendChild(d); tileEls[k] = d;
+  }
+}
+const fx = (v, d) => (Math.abs(v) < 0.5 * 10 ** -d ? 0 : v).toFixed(d);   // no "-0.00"
+function setTile(k, txt, alarm = false) { const d = tileEls[k]; d.lastChild.textContent = txt; d.classList.toggle("alarm", alarm); }
+function updateTiles(s) {
+  const m = eng.p.motor;
+  setTile("rpm", fx(s.rpm, 0)); setTile("v", fx(s.v, 3));
+  setTile("i", fx(s.i, 2), Math.abs(s.i) > m.I_rated);
+  setTile("T_e", fx(s.T_e, 3), Math.abs(s.T_e) > m.Kt * m.I_rated);
+  setTile("T_load", fx(s.T_load, 3)); setTile("P_elec", fx(s.P_elec, 1)); setTile("P_mech", fx(s.P_mech, 1));
+  setTile("E_Wh", fx(s.E_Wh, 4)); setTile("m_load", fx(s.m_load, 1));
+  const eta = s.P_elec > 1e-6 && s.direction !== 0 ? s.F_res * s.v / s.P_elec * 100 : NaN;
+  setTile("eta", Number.isNaN(eta) ? "—" : eta.toFixed(1)); setTile("V_terminal", fx(s.V_terminal, 2));
+  let mode;
+  if (s.estop > 0.5) mode = `E-STOP (${s.circuit})`;
+  else if (s.direction === 0) mode = "standstill";
+  else mode = (s.direction > 0 ? "forward" : "reverse") + (s.motoring > 0.5 ? " · motoring" : " · generating");
+  setTile("mode", mode, s.estop > 0.5);
+}
+
+/* --------------------------------------------------------------- scene */
+const sceneCanvas = $("scene"), sceneCtx = sceneCanvas.getContext("2d");
+let sceneGeom = null;
+function resizeScene() {
+  const cssW = sceneCanvas.clientWidth || 800, aspect = cssW < 700 ? 0.62 : 0.39, cssH = Math.round(cssW * aspect);
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  sceneCanvas.style.height = cssH + "px";
+  sceneCanvas.width = Math.round(cssW * dpr); sceneCanvas.height = Math.round(cssH * dpr);
+  const Lw = Math.max(cssW, 820), scale = cssW / Lw;
+  sceneGeom = { Lw, Lh: Lw * aspect, scale, dpr, fb: Math.min(1.6, Math.max(1, 0.85 / scale)) };
+  sceneDirty = true;
+}
+function drawScene(frameDt) {
+  const g = sceneGeom, snap = eng.snapshot();
+  sceneCtx.setTransform(g.dpr * g.scale, 0, 0, g.dpr * g.scale, 0, 0);
+  drawPrims(sceneCtx, buildScene(eng.p, snap, g.Lw, g.Lh, frameDt, g.fb));
+  return snap;
+}
+
+/* -------------------------------------------------------------- charts */
+function niceTicks(lo, hi, n) {
+  const span = hi - lo, raw = span / Math.max(n, 1), mag = 10 ** Math.floor(Math.log10(raw)), f = raw / mag;
+  const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag, out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9 * span; v += step) out.push(Math.abs(v) < 1e-12 * step ? 0 : v);
+  return { ticks: out, step };
+}
+const tickLabel = (v, step) => { const d = Math.max(0, -Math.floor(Math.log10(step) + 1e-9)); return v.toFixed(Math.min(d, 4)); };
+class Chart {
+  constructor(host, spec) {
+    this.spec = spec;
+    const box = el("div", { class: "chart" });
+    this.cv = el("canvas", { role: "img", "aria-label": spec[1] });
+    box.appendChild(this.cv); host.appendChild(box);
+    this.ctx = this.cv.getContext("2d"); this.hoverX = null; this.last = null;
+    const move = (e) => { const r = this.cv.getBoundingClientRect(); this.hoverX = e.clientX - r.left; if (this.last) this.draw(this.last); };
+    this.cv.addEventListener("pointermove", move);
+    this.cv.addEventListener("pointerdown", move);
+    this.cv.addEventListener("pointerleave", () => { this.hoverX = null; if (this.last) this.draw(this.last); });
+  }
+  resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    this.W = this.cv.clientWidth || 300; this.H = this.cv.clientHeight || 170;
+    this.cv.width = Math.round(this.W * dpr); this.cv.height = Math.round(this.H * dpr); this.dpr = dpr;
+  }
+  draw(d) {
+    this.last = d;
+    const [ch, title, unit, color, ratedFn] = this.spec, ctx = this.ctx, W = this.W, H = this.H;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.fillStyle = "#191919"; ctx.fillRect(0, 0, W, H);
+    const pl = 48, pr = 10, pt = 26, pb = 22, iw = W - pl - pr, ih = H - pt - pb;
+    ctx.font = "12px system-ui,-apple-system,'Segoe UI',sans-serif"; ctx.fillStyle = "#efefef";
+    ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(`${title}  [${unit}]`, 10, 13);
+    const t = d.t, y = d[ch], n = t.length, x0 = d.x0, x1 = d.x1;
+    let lo = 0, hi = 0;
+    for (let k = 0; k < n; k++) { if (y[k] < lo) lo = y[k]; if (y[k] > hi) hi = y[k]; }
+    const rated = ratedFn ? ratedFn(eng.p) : null;
+    if (rated && hi > 0.6 * rated) hi = Math.max(hi, rated);
+    let span = hi - lo; if (span <= 0) { span = 1; hi = lo + 1; }
+    lo -= 0.08 * span; hi += 0.12 * span;
+    const X = (v) => pl + (v - x0) / (x1 - x0) * iw, Y = (v) => pt + (hi - v) / (hi - lo) * ih;
+    ctx.font = "10px system-ui,-apple-system,'Segoe UI',sans-serif"; ctx.lineWidth = 1;
+    const yt = niceTicks(lo, hi, 4);
+    for (const v of yt.ticks) {
+      ctx.strokeStyle = "#303030"; ctx.beginPath(); ctx.moveTo(pl, Y(v)); ctx.lineTo(W - pr, Y(v)); ctx.stroke();
+      ctx.fillStyle = "#9c9c9c"; ctx.textAlign = "right"; ctx.fillText(tickLabel(v, yt.step), pl - 6, Y(v));
+    }
+    const xt = niceTicks(x0, x1, Math.max(2, Math.floor(iw / 70)));
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    for (const v of xt.ticks) {
+      ctx.strokeStyle = "#303030"; ctx.beginPath(); ctx.moveTo(X(v), pt); ctx.lineTo(X(v), pt + ih); ctx.stroke();
+      ctx.fillStyle = "#9c9c9c"; ctx.fillText(tickLabel(v, xt.step) + (v === xt.ticks[xt.ticks.length - 1] ? " s" : ""), X(v), pt + ih + 5);
+    }
+    ctx.strokeStyle = "#474747"; ctx.beginPath(); ctx.moveTo(pl, Y(0)); ctx.lineTo(W - pr, Y(0)); ctx.stroke();
+    if (rated) {
+      ctx.strokeStyle = "#fbb315"; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(pl, Y(rated)); ctx.lineTo(W - pr, Y(rated)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = "#9c9c9c"; ctx.textAlign = "right"; ctx.textBaseline = "bottom"; ctx.fillText(`rated ${g4(rated)}`, W - pr - 2, Y(rated) - 2);
+    }
+    ctx.save(); ctx.beginPath(); ctx.rect(pl, pt - 2, iw, ih + 4); ctx.clip();
+    ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.lineJoin = "round"; ctx.beginPath();
+    const stride = Math.max(1, Math.floor(n / (iw * 1.5)));
+    for (let k = 0; k < n; k += stride) { const xx = X(t[k]), yy = Y(y[k]); if (k === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy); }
+    if (n > 1) ctx.lineTo(X(t[n - 1]), Y(y[n - 1]));
+    ctx.stroke(); ctx.restore();
+    if (this.hoverX !== null && n > 0 && this.hoverX >= pl && this.hoverX <= W - pr) {
+      const tv = x0 + (this.hoverX - pl) / iw * (x1 - x0);
+      let a = 0, b = n - 1;
+      while (b - a > 1) { const mid = (a + b) >> 1; if (t[mid] < tv) a = mid; else b = mid; }
+      const k = Math.abs(t[a] - tv) < Math.abs(t[b] - tv) ? a : b, xx = X(t[k]), yy = Y(y[k]);
+      ctx.strokeStyle = "#9c9c9c"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(xx, pt); ctx.lineTo(xx, pt + ih); ctx.stroke();
+      ctx.fillStyle = color; ctx.beginPath(); ctx.arc(xx, yy, 4, 0, 2 * Math.PI); ctx.fill();
+      ctx.strokeStyle = "#191919"; ctx.lineWidth = 2; ctx.stroke();
+      const lab = `t = ${t[k].toFixed(2)} s   ${fmtNum(y[k])} ${unit}`;
+      ctx.font = "11px system-ui,-apple-system,'Segoe UI',sans-serif";
+      const tw = ctx.measureText(lab).width + 12, bx = Math.min(Math.max(xx - tw / 2, pl), W - pr - tw);
+      ctx.fillStyle = "rgba(40,48,58,0.95)"; ctx.fillRect(bx, pt, tw, 18);
+      ctx.fillStyle = "#efefef"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(lab, bx + 6, pt + 9);
+    }
+  }
+}
+let charts = [];
+function buildCharts() { const host = $("charts"); charts = CHART_SPECS.map((s) => new Chart(host, s)); }
+function drawCharts() {
+  if (!$("charts").offsetParent) return;
+  const d = eng.history.arrays(["t", ...CHART_SPECS.map((s) => s[0])], windowSec);
+  const tEnd = d.t.length ? d.t[d.t.length - 1] : 0;
+  if (windowSec == null) { d.x0 = 0; d.x1 = Math.max(tEnd, 1); }
+  else { d.x0 = Math.max(0, tEnd - windowSec); d.x1 = Math.max(windowSec, tEnd); }
+  for (const c of charts) { if (!c.W || c.W !== c.cv.clientWidth) c.resize(); c.draw(d); }
+}
+
+/* -------------------------------------------------------- side panels */
+function updateEnergy() {
+  const L = eng.energyLedger(), sup = Math.abs(L.E_supply) > 1e-12 ? L.E_supply : NaN;
+  const rows = [["Electrical energy from supply (net)", L.E_supply], ["   drawn from supply", L.E_drawn],
+    ["   returned to supply (regeneration)", -L.E_regenerated], ["Kinetic energy stored", L.kinetic], ["Magnetic energy stored", L.magnetic],
+    ...L.terms];
+  if (Math.abs(L.E_mismatch) > 0) rows.push(["Non-physical (Kt ≠ Ke)", L.E_mismatch]);
+  rows.push(["Residual (supply − Σ terms)", L.residual]);
+  const body = rows.map(([n, v]) => `<tr><td>${n.replace(/ /g, "&nbsp;")}</td><td class="num">${(+v.toPrecision(6)).toString()}</td><td class="num">${Number.isNaN(sup) ? "" : (v / sup * 100).toFixed(2)}</td></tr>`).join("")
+    + `<tr><td>Relative residual</td><td class="num">${L.relative_residual.toExponential(2)}</td><td></td></tr>`;
+  $("energyTbl").tBodies[0].innerHTML = body;
+}
+function updateEvents() {
+  if (eng.eventLog.length === lastEventCount) return;
+  lastEventCount = eng.eventLog.length;
+  $("eventLog").textContent = eng.eventLog.length ? eng.eventLog.map(([t, x]) => `t = ${t.toFixed(4).padStart(9)} s   ${x}`).join("\n") : "(no events yet)";
+  syncControls();
+}
+function operatingPoint() {
+  const inp = eng.inputsAt(eng.t);
+  return { V: inp.supply_voltage > 0 ? inp.supply_voltage : params.motor.V_rated, m: inp.load_mass, mu: inp.friction_coeff,
+    c_v: inp.belt_resistance, F_s: inp.secondary_resistance, incline_deg: inp.incline_deg };
+}
+let analysisTimer = null;
+function refreshAnalysisSoon() { clearTimeout(analysisTimer); analysisTimer = setTimeout(refreshAnalysis, 150); }
+function refreshAnalysis() {
+  try {
+    const h = Math.max(0.1, parseFloat($("inpHours").value) || 8);
+    $("analysisOut").innerHTML = sectionsHTML(analysisSections(params, operatingPoint(), h).sections);
+  } catch (e) { $("analysisOut").textContent = "Analysis not available for these parameters: " + e.message; }
+}
+function onCompare() {
+  $("compareMsg").textContent = "running…";
+  setTimeout(() => {
+    try {
+      const rows = compareWithSimulation(params, operatingPoint());
+      $("compareTbl").tBodies[0].innerHTML = rows.map((r) => `<tr><td>${r.q}</td><td>${r.unit}</td><td class="num">${fmtNum(r.th)}</td><td class="num">${fmtNum(r.sim)}</td><td class="num">${Number.isNaN(r.err) ? "—" : (r.err >= 0 ? "+" : "") + (+r.err.toPrecision(3))}</td><td>${r.note}</td></tr>`).join("");
+      $("compareMsg").textContent = rows.length ? "Steady-state values agree to machine precision; transient closed forms use the simplifications in the Note column." : "The motor stalls at this operating point – nothing to compare.";
+    } catch (e) { $("compareMsg").textContent = "Comparison failed: " + e.message; }
+  }, 20);
+}
+function onChecks() {
+  $("checksMsg").textContent = "running (a few seconds)…"; $("bChecks").disabled = true;
+  setTimeout(() => {
+    try {
+      const t0 = performance.now(), res = runSelfChecks(params);
+      $("checksOut").innerHTML = res.map((r) => `<div class="check"><span class="${r.ok ? "pass" : "fail"}">${r.ok ? "PASS" : "FAIL"} ${r.key}</span><span><b>${r.name}</b><br><span style="color:var(--ink2)">${r.summary}</span></span></div>`).join("");
+      $("checksMsg").textContent = `${res.filter((r) => r.ok).length}/${res.length} checks passed in ${((performance.now() - t0) / 1000).toFixed(1)} s`;
+    } catch (e) { $("checksMsg").textContent = "Self-checks failed to run: " + e.message; }
+    $("bChecks").disabled = false;
+  }, 30);
+}
+
+/* --------------------------------------------------------------- files */
+function download(name, text, type) {
+  const a = el("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function exportCSV() { download("conveyor_log.csv", eng.history.toCSV(), "text/csv"); setMsg(`Exported ${eng.history.length} samples.`); }
+function saveParams() { download("conveyor_params.json", JSON.stringify(params, null, 2), "application/json"); }
+function mergeParams(obj) {
+  const p = defaultParams();
+  for (const g of Object.keys(p)) if (obj[g]) for (const k of Object.keys(p[g])) if (k in obj[g]) {
+    p[g][k] = typeof p[g][k] === "number" ? +obj[g][k] : typeof p[g][k] === "boolean" ? !!obj[g][k] : String(obj[g][k]);
+  }
+  return p;
+}
+function applyLoadedParams(p) {
+  const err = validateParams(p);
+  if (err.length) { setMsg("Invalid file: " + err.join("; ")); return; }
+  eng.stop(); params = p; loadWidgetsFromParams(); eng.scenario = null; onReset(); refreshAnalysisSoon();
+}
+function restoreDefaults() { applyLoadedParams(defaultParams()); }
+$("fileParams").addEventListener("change", (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  f.text().then((txt) => { try { applyLoadedParams(mergeParams(JSON.parse(txt))); } catch (er) { setMsg("Cannot read file: " + er.message); } });
+  e.target.value = "";
+});
+
+/* ------------------------------------------------------------- layout */
+const panel = buildParamPanel();
+const mq = window.matchMedia("(min-width: 1180px)");
+function placePanel() {
+  (mq.matches ? $("sidebar") : $("paramsHost")).appendChild(panel);
+  if (mq.matches && document.querySelector("section.tab.active").dataset.tab === "params") selectTab("graphs");
+}
+mq.addEventListener ? mq.addEventListener("change", placePanel) : mq.addListener(placePanel);
+function selectTab(name) {
+  document.querySelectorAll("nav.tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  document.querySelectorAll("section.tab").forEach((s) => s.classList.toggle("active", s.dataset.tab === name));
+  if (name === "graphs") { chartsDirty = true; requestAnimationFrame(drawCharts); }
+  if (name === "energy") updateEnergy();
+  if (name === "analysis") refreshAnalysis();
+}
+document.querySelectorAll("nav.tabs button").forEach((b) => b.addEventListener("click", () => selectTab(b.dataset.tab)));
+
+/* ------------------------------------------------------------ wiring */
+function init() {
+  const selSc = $("selScenario");
+  selSc.appendChild(el("option", { value: "" }, "Manual operation"));
+  for (const key of Object.keys(SCENARIOS)) selSc.appendChild(el("option", { value: key }, SCENARIOS[key](params).name));
+  SPEEDS.forEach(([n, v], k) => $("selSpeed").appendChild(el("option", { value: k }, n)));
+  $("selSpeed").value = "3";
+  $("selSpeed").addEventListener("change", () => { speed = SPEEDS[+$("selSpeed").value][1]; });
+  WINDOWS.forEach(([n], k) => $("selWindow").appendChild(el("option", { value: k }, n)));
+  $("selWindow").value = "1";
+  $("selWindow").addEventListener("change", () => { windowSec = WINDOWS[+$("selWindow").value][1]; chartsDirty = true; });
+  $("bStart").onclick = onStart; $("bPause").onclick = onPause; $("bResume").onclick = onResume;
+  $("bStop").onclick = onStop; $("bReset").onclick = onReset; $("bEstop").onclick = onEstop; $("bRunSc").onclick = onRunScenario;
+  $("bCompare").onclick = onCompare; $("bChecks").onclick = onChecks;
+  $("inpHours").addEventListener("change", refreshAnalysis);
+  document.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+    if (e.key === "F5") { e.preventDefault(); onStart(); }
+    else if (e.key === "F6") { e.preventDefault(); togglePause(); }
+    else if (e.key === "F8") { e.preventDefault(); onEstop(); }
+  });
+  buildTiles(); buildCharts(); placePanel();
+  setInfoNote("Manual operation – set the operating conditions under <b>Parameters</b> and press <b>Start</b>, or pick a scenario and press <b>Load &amp; run</b>.");
+  resizeScene(); window.addEventListener("resize", () => { resizeScene(); chartsDirty = true; });
+  syncControls(); refreshAnalysis();
+  requestAnimationFrame(frame);
+}
+
+let lastFrame = performance.now(), lastSlow = 0, lastInputs = 0, lastChartT = 0, lastEnergyT = 0, rtSim = 0, rtWall = 0;
+function frame(now) {
+  const dt = Math.min(Math.max((now - lastFrame) / 1000, 0), 0.1);
+  lastFrame = now;
+  if (eng.state === "running") {
+    const adv = eng.advance(dt * speed, 22);
+    rtSim = 0.9 * rtSim + 0.1 * adv; rtWall = 0.9 * rtWall + 0.1 * dt;
+    sceneDirty = true;
+    if (eng.scenarioFinished) { syncControls(); chartsDirty = true; }
+  }
+  if (sceneDirty) {
+    const snap = drawScene(Math.max(dt, 1 / 60) * speed);
+    sceneDirty = false;
+    if (now - lastSlow > 100) { updateTiles(snap); lastSlow = now; }
+  }
+  if (now - lastSlow > 250) { updateTiles(eng.snapshot()); lastSlow = now; }
+  if (now - lastInputs > 120) { reflectScenarioInputs(); updateEvents(); lastInputs = now; }
+  if ((eng.state === "running" || chartsDirty) && now - lastChartT > 250) { drawCharts(); lastChartT = now; chartsDirty = false; }
+  if (document.querySelector('section.tab.active[data-tab="energy"]') && now - lastEnergyT > 500) { updateEnergy(); lastEnergyT = now; }
+  const rt = rtWall > 0 ? rtSim / rtWall : 0;
+  $("status").textContent = `${eng.state.toUpperCase()}  t = ${eng.t.toFixed(3)} s   RK4 h = ${(eng.h * 1e3).toFixed(3)} ms   steps ${eng.steps}   events ${eng.events}` +
+    (eng.state === "running" ? `   real-time factor ${rt.toFixed(2)}` : "") + (eng.scenarioFinished ? "   · scenario finished – Reset to replay" : "");
+  requestAnimationFrame(frame);
+}
+init();
+
+</script>
+</body>
+</html>
